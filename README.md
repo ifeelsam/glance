@@ -1,7 +1,9 @@
 <p align="center"><img src="static/logo.svg" alt="" width="96"></p>
 <h1 align="center">homelab-screen</h1>
 
-![Dashboard in the Aurora theme, showing demo data](docs/screenshot.png)
+![Skyline and service cards, demo data](docs/screenshot.png)
+
+![Listening room, demo data](docs/listening-room.png)
 
 One page for self-hosted services: links that switch between local and public
 URLs per visitor, live widgets, and container start/stop.
@@ -21,6 +23,12 @@ Needs Go 1.25 or newer. The server widget reads `/proc`, so it works on Linux on
 
 ## Look
 
+- **Skyline.** Each service is a building. Windows are lit while it answers; a
+  dark building with a red beacon does not. The sky follows your clock (add
+  `?hour=22` to preview), chimney smoke follows CPU load, traffic follows network
+  use, and music floats from Audiobookshelf while a book plays.
+- **Command palette.** `Ctrl/⌘ K` or `/`: open a service or book, switch theme or
+  link mode.
 - Themes: Aurora, Synthwave, Terminal, Paper, or Auto (Paper on a light system,
   Aurora on a dark one). The choice is saved per browser.
 - Logos match the service name. Override with `"icon"`: a bundled name from
@@ -31,16 +39,23 @@ Needs Go 1.25 or newer. The server widget reads `/proc`, so it works on Linux on
 
 ## Widgets
 
-Each has an on/off box, remembered per browser. Off means no fetching. An app
-widget appears once its `url` and `key` are both set. `url` is as seen from the
-server.
+Each has an on/off switch, remembered per browser. Off means no fetching. `url`
+is as seen from the server.
 
-| Widget | Key to use |
-|---|---|
-| Server | none |
-| Audiobookshelf | API key or token of your user. Listening time is that user's |
-| Immich | API key of an admin, with the `server.statistics` permission |
-| Jellyfin | Dashboard, API Keys |
+| Widget | Shows | Needs |
+|---|---|---|
+| Listening room | Current book, shelf, calendar, streaks, weekly rhythm, year so far | Audiobookshelf `url` and `key`. Progress and history are that user's |
+| Server room | CPU per core, memory, swap, disks, network, temperature | Nothing. Linux only. Add mounts to `disks` |
+| Memory map | RAM of every running container | `docker.read` and the read proxy below |
+| Immich | Photos, videos, storage | API key of an admin, with `server.statistics` |
+| Jellyfin | Playing now, library counts | Dashboard, API Keys |
+
+Up/down checks run from the server against each service's local URL (public if
+there is none), cached for 20 seconds. Any answer below HTTP 500 counts as up.
+Self-signed certificates are accepted for private IP addresses only.
+
+Anyone who can open the dashboard sees widget data, book covers and container
+names. Keys never reach the browser.
 
 ## Container start/stop
 
