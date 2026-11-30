@@ -38,6 +38,8 @@ type Config struct {
 		Jellyfin       API `json:"jellyfin"`
 	} `json:"widgets"`
 	Docker Docker `json:"docker"`
+	// Disks are mount points shown in the server room; "/" by default.
+	Disks []string `json:"disks"`
 }
 
 type Link struct {
@@ -245,6 +247,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handler(*configPath, home))
 	mux.Handle("GET /static/", staticHandler())
+	mux.HandleFunc("GET /status", statusHandler(*configPath))
+	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath))
 	containerRoutes(mux, *configPath)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}

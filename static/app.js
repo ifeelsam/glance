@@ -1,25 +1,52 @@
-// Theme picker, clock, card spotlight and widgets. No dependencies.
+// Core: helpers, theme, clock, status checks and the widget loader.
+// The other scripts register renderers on window.Home. No dependencies.
+const Home = window.Home = { render: {}, themes: ['auto', 'aurora', 'synthwave', 'terminal', 'paper'] };
 const root = document.documentElement;
 const light = matchMedia('(prefers-color-scheme: light)');
 
 // Storage can be unavailable (private windows); the page still works without it.
-const store = {
+const store = Home.store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch {} },
 };
 
-function applyTheme(choice) {
+function build(node, attrs, children) {
+  for (const [name, value] of Object.entries(attrs)) if (value !== undefined) node.setAttribute(name, value);
+  node.append(...children.filter(c => c !== null && c !== false && c !== undefined));
+  return node;
+}
+const el = Home.el = (tag, attrs = {}, ...children) => build(document.createElement(tag), attrs, children);
+Home.svg = (tag, attrs = {}, ...children) => build(document.createElementNS('http://www.w3.org/2000/svg', tag), attrs, children);
+
+Home.hours = seconds => {
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m}m`;
+  return m >= 6000 ? `${Math.floor(m / 60).toLocaleString()}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
+};
+Home.bytes = n => {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${i ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+};
+// A small stable number from a string, for procedural looks.
+Home.hash = text => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261);
+Home.emit = (name, detail) => document.dispatchEvent(new CustomEvent(`home:${name}`, { detail }));
+Home.on = (name, fn) => document.addEventListener(`home:${name}`, event => fn(event.detail));
+
+// ---------- Theme ----------
+Home.theme = () => store.get('theme') || 'auto';
+Home.setTheme = choice => {
+  store.set('theme', choice);
   root.dataset.theme = choice === 'auto' ? (light.matches ? 'paper' : 'aurora') : choice;
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
-}
-const chosen = () => store.get('theme') || 'auto';
-for (const radio of document.querySelectorAll('input[name="theme"]')) {
-  radio.checked = radio.value === chosen();
-  radio.addEventListener('change', () => { store.set('theme', radio.value); applyTheme(radio.value); });
-}
-light.addEventListener('change', () => applyTheme(chosen()));
-applyTheme(chosen());
+  for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === choice;
+};
+for (const radio of document.querySelectorAll('input[name="theme"]')) radio.addEventListener('change', () => Home.setTheme(radio.value));
+light.addEventListener('change', () => Home.setTheme(Home.theme()));
+Home.setTheme(Home.theme());
 
+// ---------- Clock ----------
 const clock = document.querySelector('.clock');
 if (clock) {
   const greeting = document.getElementById('greeting');
@@ -51,128 +78,37 @@ for (const form of document.querySelectorAll('form[data-busy]')) {
   });
 }
 
-// ---------- Widgets ----------
-function el(tag, attrs = {}, ...children) {
-  const svg = ['svg', 'circle', 'path', 'line'].includes(tag);
-  const node = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
-
-const RING = 2 * Math.PI * 42;
-
-// Rings are kept between refreshes so the fill animates from its last value.
-function ring(stat, cache) {
-  let r = cache.get(stat.label);
-  if (!r) {
-    const fill = el('circle', { class: 'fill', cx: 50, cy: 50, r: 42, 'stroke-dasharray': RING, 'stroke-dashoffset': RING });
-    const number = document.createTextNode('');
-    const caption = el('p', { class: 'caption' });
-    const node = el('div', { class: 'meter', role: 'img' },
-      el('div', { class: 'ring' },
-        el('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' }, el('circle', { class: 'track', cx: 50, cy: 50, r: 42 }), fill),
-        el('strong', {}, number, el('small', {}, stat.label))),
-      caption);
-    r = { node, fill, number, caption };
-    cache.set(stat.label, r);
-  }
-  const percent = Math.min(100, Math.max(0, stat.percent));
-  const level = percent >= 90 ? 'critical' : percent >= 75 ? 'high' : 'ok';
-  r.node.dataset.level = level;
-  r.number.textContent = `${Math.round(percent)}%`;
-  // The word carries the warning too, so it does not rest on colour.
-  r.caption.textContent = (level === 'ok' ? '' : `▲ ${level === 'high' ? 'High' : 'Critical'} · `) + (stat.value.endsWith('%') ? 'in use now' : stat.value);
-  r.node.setAttribute('aria-label', `${stat.label} ${Math.round(percent)}%, ${r.caption.textContent}`);
-  requestAnimationFrame(() => r.fill.setAttribute('stroke-dashoffset', RING * (1 - percent / 100)));
-  return r.node;
-}
-
-// CPU history since the page opened, newest at the right.
-function spark(history) {
-  const width = 240, height = 48;
-  if (history.length < 2) return el('div', { class: 'spark' }, el('p', { class: 'caption' }, 'CPU history: collecting'), el('svg', { 'aria-hidden': 'true' }));
-  const x = i => i * width / (history.length - 1);
-  const y = v => height - 1 - v / 100 * (height - 2);
-  const points = history.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' L');
-  const cross = el('line', { class: 'cross', y1: 0, y2: height, visibility: 'hidden' });
-  const title = `CPU, last ${history.length * 5 < 60 ? `${history.length * 5}s` : `${Math.round(history.length / 12)} min`}`;
-  const caption = el('p', { class: 'caption' }, title);
-  const chart = el('svg', { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${title}. Now ${Math.round(history.at(-1))}%` },
-    el('path', { class: 'area', d: `M0,${height} L${points} L${width},${height} Z` }),
-    el('path', { class: 'line', d: `M${points}` }), cross);
-  chart.addEventListener('pointermove', event => {
-    const box = chart.getBoundingClientRect();
-    const at = (event.clientX - box.left) / box.width * width;
-    const i = Math.min(history.length - 1, Math.max(0, Math.round(at / width * (history.length - 1))));
-    cross.setAttribute('x1', x(i));
-    cross.setAttribute('x2', x(i));
-    cross.setAttribute('visibility', 'visible');
-    const ago = (history.length - 1 - i) * 5;
-    caption.textContent = `CPU ${Math.round(history[i])}%, ${ago ? `about ${ago}s ago` : 'now'}`;
-  });
-  chart.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); caption.textContent = title; });
-  return el('div', { class: 'spark' }, caption, chart);
-}
-
-function bars(stat) {
-  const max = Math.max(...stat.bars.map(b => b.n), 1);
-  const caption = el('p', { class: 'caption' }, `${stat.label} · ${stat.value}`);
-  const rest = caption.textContent;
-  const columns = stat.bars.map(b => {
-    const mark = el('i');
-    mark.style.height = `${b.n / max * 100}%`;
-    const button = el('button', { type: 'button', 'aria-label': `${b.label}: ${b.text}` }, mark);
-    for (const on of ['pointerenter', 'focus']) button.addEventListener(on, () => { caption.textContent = `${b.label} · ${b.text}`; });
-    for (const off of ['pointerleave', 'blur']) button.addEventListener(off, () => { caption.textContent = rest; });
-    return button;
-  });
-  return el('div', {}, caption, el('div', { class: 'bars' }, ...columns),
-    el('div', { class: 'axis', 'aria-hidden': 'true' }, ...stat.bars.map(b => el('span', {}, b.label))));
-}
-
-function split(stat) {
-  const total = stat.parts.reduce((sum, p) => sum + p.n, 0) || 1;
-  const segments = stat.parts.map((p, i) => {
-    const mark = el('i', { class: `s${i + 1}`, title: `${p.label}: ${p.text}, ${Math.round(p.n / total * 100)}%` });
-    mark.style.flex = p.n / total;
-    return mark;
-  }).filter((_, i) => stat.parts[i].n > 0);
-  return el('div', {}, el('p', { class: 'caption' }, stat.label),
-    el('div', { class: 'split', role: 'img', 'aria-label': stat.parts.map(p => `${p.label} ${p.text}`).join(', ') }, ...segments),
-    el('ul', { class: 'legend' }, ...stat.parts.map((p, i) => el('li', {}, el('i', { class: `s${i + 1}` }), `${p.label} ${p.text}`))));
-}
-
-function render(body, stats, cache, history) {
-  const meters = stats.filter(s => s.percent !== undefined);
-  const plain = stats.filter(s => s.percent === undefined && !s.bars && !s.parts);
-  const parts = [];
-  if (meters.length) {
-    parts.push(el('div', { class: 'rings' }, ...meters.map(s => ring(s, cache))));
-    const cpu = meters.find(s => s.label === 'CPU');
-    if (cpu) {
-      history.push(cpu.percent);
-      if (history.length > 60) history.shift();
-      parts.push(spark(history));
+// ---------- Up or down ----------
+async function checkStatus() {
+  if (document.hidden) return;
+  try {
+    const res = await fetch('/status', { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return;
+    const list = await res.json();
+    for (const s of list) {
+      const card = document.querySelector(`.card[data-name="${CSS.escape(s.name)}"]`);
+      if (!card) continue;
+      card.dataset.up = s.up;
+      card.querySelector('.ping').textContent = s.up ? `${s.ms} ms` : 'offline';
     }
-  }
-  if (plain.length) {
-    parts.push(el('dl', { class: 'tiles' }, ...plain.map(s => el('div', { class: 'tile' }, el('dt', {}, s.label), el('dd', {}, s.value)))));
-  }
-  for (const s of stats) {
-    if (s.bars) parts.push(bars(s));
-    if (s.parts) parts.push(split(s));
-  }
-  body.replaceChildren(...parts);
+    const up = list.filter(s => s.up).length;
+    const summary = document.getElementById('summary');
+    summary.textContent = up === list.length ? `all ${up} online` : `${up} of ${list.length} online`;
+    summary.closest('.net').classList.toggle('trouble', up < list.length);
+    Home.status = list;
+    Home.emit('status', list);
+  } catch { /* the next round tries again */ }
 }
 
+// ---------- Widgets ----------
 // A widget that is switched off stops fetching. The choice stays in this browser.
-for (const box of document.querySelectorAll('[data-widget]')) {
-  const id = box.dataset.widget, check = box.querySelector('input'), body = box.querySelector('.body');
-  const key = 'widget-off:' + id, cache = new Map(), history = [];
-  let timer, running = false;
+function widget(box) {
+  const id = box.dataset.widget, check = box.querySelector('.switch'), body = box.querySelector('.body');
+  const key = 'widget-off:' + id, memory = {};
+  let timer, running = false, last = '';
 
   const note = (text, ...extra) => body.replaceChildren(el('div', { class: 'note' }, el('span', {}, text), ...extra));
+  const paused = () => note('Paused. Nothing is being fetched.');
 
   async function load() {
     clearTimeout(timer);
@@ -180,12 +116,20 @@ for (const box of document.querySelectorAll('[data-widget]')) {
     if (!document.hidden) {
       running = true;
       try {
-        const res = await fetch('/widgets/' + id, { signal: AbortSignal.timeout(20000) });
+        const res = await fetch('/widgets/' + id, { signal: AbortSignal.timeout(25000) });
         if (!res.ok) throw new Error(res.status);
-        const stats = await res.json();
-        if (check.checked) render(body, stats, cache, history);
-      } catch {
+        const text = await res.text();
+        // Redraw only on change, so hovering and animations are not interrupted.
+        if (check.checked && text !== last) {
+          last = text;
+          const data = JSON.parse(text);
+          Home.render[box.dataset.kind](body, data, memory);
+          Home.emit(box.dataset.kind, data);
+        }
+      } catch (error) {
+        console.warn(id, error);
         if (check.checked) {
+          last = '';
           const retry = el('button', { type: 'button', class: 'btn' }, 'Retry');
           retry.addEventListener('click', load);
           note('Unavailable. Check the server log.', retry);
@@ -200,15 +144,47 @@ for (const box of document.querySelectorAll('[data-widget]')) {
   check.checked = !store.get(key);
   check.addEventListener('change', () => {
     store.set(key, check.checked ? null : '1');
+    last = '';
+    for (const k of Object.keys(memory)) delete memory[k];
     if (check.checked) {
       body.replaceChildren(el('div', { class: 'skeleton' }));
       load();
     } else {
       clearTimeout(timer);
-      history.length = 0;
-      note('Paused. Nothing is being fetched.');
+      paused();
+      Home.emit(box.dataset.kind, null);
     }
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-  check.checked ? load() : note('Paused. Nothing is being fetched.');
+  check.checked ? load() : paused();
 }
+
+// Plain numbers, with an optional split bar.
+Home.render.stats = (body, stats) => {
+  const { el } = Home;
+  const tiles = stats.filter(s => !s.parts);
+  body.replaceChildren(
+    el('dl', { class: 'tiles' }, ...tiles.map(s => el('div', { class: 'tile' }, el('dt', {}, s.label), el('dd', {}, s.value)))),
+    ...stats.filter(s => s.parts).map(s => {
+      const total = s.parts.reduce((sum, p) => sum + p.n, 0) || 1;
+      const bar = el('div', { class: 'split', role: 'img', 'aria-label': s.parts.map(p => `${p.label} ${p.text}`).join(', ') });
+      s.parts.forEach((p, i) => {
+        if (!p.n) return;
+        const mark = el('i', { class: `s${i + 1}`, title: `${p.label}: ${p.text}, ${Math.round(p.n / total * 100)}%` });
+        mark.style.flex = p.n / total;
+        bar.append(mark);
+      });
+      return el('div', {}, el('p', { class: 'caption' }, s.label), bar,
+        el('ul', { class: 'legend' }, ...s.parts.map((p, i) => el('li', {}, el('i', { class: `s${i + 1}` }), `${p.label} ${p.text}`))));
+    }));
+};
+
+// Deferred scripts have all run by now, so every renderer is registered.
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-widget]').forEach(widget);
+  if (document.getElementById('summary')) {
+    checkStatus();
+    setInterval(checkStatus, 30000);
+    document.addEventListener('visibilitychange', checkStatus);
+  }
+});

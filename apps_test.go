@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 )
 
 // fakeApp serves canned JSON by path and rejects requests without the key.
@@ -39,23 +38,6 @@ func check(t *testing.T, fetch func(context.Context) ([]Stat, error), want map[s
 	}
 }
 
-func TestAudiobookshelf(t *testing.T) {
-	today := time.Now().Format(time.DateOnly)
-	a := fakeApp(t, "Authorization", "Bearer k", map[string]string{
-		"/api/me/listening-stats": `{"totalTime":7260,"today":120,"days":{"` + today + `":120,"2000-01-01":999}}`,
-		"/api/libraries":          `{"libraries":[{"id":"b","mediaType":"book"},{"id":"p","mediaType":"podcast"}]}`,
-		"/api/libraries/b/stats":  `{"totalItems":3,"totalDuration":3600,"totalSize":2048}`,
-	})
-	check(t, audiobookshelf(a), map[string]string{
-		"Listened today": "2m", "Last 7 days": "2m", "All time": "2h 1m",
-		"Books": "3", "Library length": "1h 0m", "Library size": "2.0 KiB",
-	})
-	a.Key = "wrong"
-	if _, err := audiobookshelf(a)(context.Background()); err == nil {
-		t.Fatal("want error for bad key")
-	}
-}
-
 func TestImmich(t *testing.T) {
 	a := fakeApp(t, "x-api-key", "k", map[string]string{
 		"/api/server/statistics": `{"photos":12,"videos":3,"usage":1048576}`,
@@ -76,8 +58,5 @@ func TestText(t *testing.T) {
 		if got := countText(n); got != want {
 			t.Errorf("countText(%d) = %q, want %q", n, got, want)
 		}
-	}
-	if got := hoursText(2170 * 3600); got != "2,170h" {
-		t.Error(got)
 	}
 }

@@ -6,19 +6,13 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
-	"time"
 )
 
 type Stat struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
-	// Optional extras that change how the stat is drawn.
-	Percent *float64 `json:"percent,omitempty"` // ring gauge
-	Bars    []Point  `json:"bars,omitempty"`    // column chart
-	Parts   []Point  `json:"parts,omitempty"`   // split bar
+	// Parts draws the stat as a split bar.
+	Parts []Point `json:"parts,omitempty"`
 }
 
 type Point struct {
@@ -29,22 +23,31 @@ type Point struct {
 
 type widget struct {
 	ID, Name string
-	Every    int // refresh interval in seconds
-	fetch    func(context.Context) ([]Stat, error)
+	Kind     string // which browser renderer draws it
+	Every    int    // refresh interval in seconds
 	Icon     string
+	fetch    func(context.Context) (any, error)
 }
 
-// widgets lists what this config can show.
+func plain(f func(context.Context) ([]Stat, error)) func(context.Context) (any, error) {
+	return func(ctx context.Context) (any, error) { return f(ctx) }
+}
+
+// widgets lists what this config can show, in page order.
 func widgets(c Config) []widget {
-	list := []widget{{"system", "Server", 5, systemStats, ""}}
+	var list []widget
 	if a := c.Widgets.Audiobookshelf; a.set() {
-		list = append(list, widget{"audiobookshelf", "Audiobookshelf", 60, audiobookshelf(a), iconURL("audiobookshelf")})
+		list = append(list, widget{"audiobookshelf", "Listening room", "listening", 60, iconURL("audiobookshelf"), listening(a)})
+	}
+	list = append(list, widget{"system", "Server room", "server", 5, "", vitals(c.Disks)})
+	if c.Docker.Read != "" {
+		list = append(list, widget{"memory", "Memory map", "memory", 20, "", containerMemory(c.Docker.Read)})
 	}
 	if a := c.Widgets.Immich; a.set() {
-		list = append(list, widget{"immich", "Immich", 60, immich(a), iconURL("immich")})
+		list = append(list, widget{"immich", "Immich", "stats", 60, iconURL("immich"), plain(immich(a))})
 	}
 	if a := c.Widgets.Jellyfin; a.set() {
-		list = append(list, widget{"jellyfin", "Jellyfin", 30, jellyfin(a), iconURL("jellyfin")})
+		list = append(list, widget{"jellyfin", "Jellyfin", "stats", 30, iconURL("jellyfin"), plain(jellyfin(a))})
 	}
 	return list
 }
@@ -76,89 +79,6 @@ func widgetHandler(configPath string) http.HandlerFunc {
 		}
 		http.NotFound(w, r)
 	}
-}
-
-// parseCPU returns total and idle ticks from the first line of /proc/stat.
-func parseCPU(stat string) (total, idle uint64, err error) {
-	line, _, _ := strings.Cut(stat, "\n")
-	f := strings.Fields(line)
-	if len(f) < 9 || f[0] != "cpu" {
-		return 0, 0, fmt.Errorf("unexpected /proc/stat line %q", line)
-	}
-	// user nice system idle iowait irq softirq steal; guest is already in user.
-	for i, s := range f[1:9] {
-		n, err := strconv.ParseUint(s, 10, 64)
-		if err != nil {
-			return 0, 0, err
-		}
-		total += n
-		if i == 3 || i == 4 {
-			idle += n
-		}
-	}
-	return total, idle, nil
-}
-
-// parseMem returns total and used bytes from /proc/meminfo.
-func parseMem(info string) (total, used uint64, err error) {
-	kb := map[string]uint64{}
-	for line := range strings.Lines(info) {
-		if f := strings.Fields(line); len(f) >= 2 {
-			kb[strings.TrimSuffix(f[0], ":")], _ = strconv.ParseUint(f[1], 10, 64)
-		}
-	}
-	t, a := kb["MemTotal"], kb["MemAvailable"]
-	if t == 0 || a > t {
-		return 0, 0, fmt.Errorf("unexpected /proc/meminfo")
-	}
-	return t * 1024, (t - a) * 1024, nil
-}
-
-func readCPU() (uint64, uint64, error) {
-	b, err := os.ReadFile("/proc/stat")
-	if err != nil {
-		return 0, 0, err
-	}
-	return parseCPU(string(b))
-}
-
-func systemStats(ctx context.Context) ([]Stat, error) {
-	t1, i1, err := readCPU()
-	if err != nil {
-		return nil, err
-	}
-	time.Sleep(250 * time.Millisecond)
-	t2, i2, err := readCPU()
-	if err != nil {
-		return nil, err
-	}
-	cpu := 0.0
-	if t2 > t1 {
-		cpu = max(0, 100*(1-float64(int64(i2-i1))/float64(t2-t1)))
-	}
-	b, err := os.ReadFile("/proc/meminfo")
-	if err != nil {
-		return nil, err
-	}
-	total, used, err := parseMem(string(b))
-	if err != nil {
-		return nil, err
-	}
-	b, err = os.ReadFile("/proc/uptime")
-	if err != nil {
-		return nil, err
-	}
-	first, _, _ := strings.Cut(string(b), " ")
-	up, err := strconv.ParseFloat(first, 64)
-	if err != nil {
-		return nil, err
-	}
-	ram := 100 * float64(used) / float64(total)
-	return []Stat{
-		{Label: "CPU", Value: fmt.Sprintf("%.0f%%", cpu), Percent: &cpu},
-		{Label: "RAM", Value: fmt.Sprintf("%s of %s", bytesText(float64(used)), bytesText(float64(total))), Percent: &ram},
-		{Label: "Uptime", Value: fmt.Sprintf("%dd %dh", int(up)/86400, int(up)%86400/3600)},
-	}, nil
 }
 
 // bytesText formats a byte count with binary units.

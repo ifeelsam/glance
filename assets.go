@@ -64,6 +64,7 @@ var brands = map[string]string{
 
 // look is how a service is drawn: its logo, or an initial, and a colour.
 type look struct {
+	App           string // slug the browser code matches on
 	Icon, Initial string
 	Brand         template.CSS
 }
@@ -110,6 +111,7 @@ func lookFor(s Service) look {
 		color = palette[h.Sum32()%uint32(len(palette))]
 	}
 	l.Brand = template.CSS(color) // only ever one of the constants above
+	l.App = key
 	return l
 }
 

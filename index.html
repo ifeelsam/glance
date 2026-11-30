@@ -3,6 +3,10 @@
 <head>
 {{template "head"}}
 <title>{{.Title}}</title>
+<script src="{{asset "listening.js"}}" defer></script>
+<script src="{{asset "server.js"}}" defer></script>
+<script src="{{asset "scene.js"}}" defer></script>
+<script src="{{asset "palette.js"}}" defer></script>
 </head>
 <body>
 {{template "backdrop"}}
@@ -11,6 +15,7 @@
 <header class="top">
   <a class="brand" href="/"><img src="{{asset "logo.svg"}}" alt="" width="42" height="42">{{.Title}}</a>
   <div class="controls">
+    <button type="button" class="btn search" id="search" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>⌘K</kbd></button>
     <nav class="seg" aria-label="Link type">
       <a href="?net=auto"{{if eq .Mode "auto"}} aria-current="true"{{end}}>Auto</a>
       <a href="?net=local"{{if eq .Mode "local"}} aria-current="true"{{end}}>Local</a>
@@ -23,33 +28,43 @@
   <div class="hero rise">
     <div>
       <h1 id="greeting">Welcome home</h1>
-      <p class="net{{if not .Local}} away{{end}}"><span class="pulse"></span><span>Using <b>{{if .Local}}local{{else}}public{{end}} links</b> · {{.Count}} services</span></p>
+      <p class="net{{if not .Local}} away{{end}}"><span class="pulse"></span><span>Using <b>{{if .Local}}local{{else}}public{{end}} links</b> · <span id="summary">checking {{.Count}} services</span></span></p>
     </div>
     <div class="clock"><time></time><span></span></div>
   </div>
-  <div class="widgets">
-  {{range $i, $w := .Widgets}}
-    <section class="widget panel rise" style="--i: {{$i}}" data-widget="{{$w.ID}}" data-every="{{$w.Every}}">
-      <label>{{if $w.Icon}}<img src="{{$w.Icon}}" alt="" width="24" height="24">{{else}}<svg class="icon" aria-hidden="true"><use href="#i-server"/></svg>{{end}}<span>{{$w.Name}}</span><input class="switch" type="checkbox" role="switch" checked></label>
-      <div class="body"><div class="skeleton"></div></div>
-    </section>
-  {{end}}
+  <div class="scene" id="scene">
+    <div class="street"></div>
+    <div class="tip" hidden></div>
+    <label class="scene-switch">Skyline <input class="switch" type="checkbox" role="switch" checked></label>
   </div>
   {{range $g, $group := .Groups}}
   <section class="group rise" style="--i: {{$g}}">
     <h2><svg class="icon" aria-hidden="true"><use href="#i-{{$group.Icon}}"/></svg>{{$group.Name}}</h2>
     <ul class="grid">
     {{range $group.Links}}
-      <li>{{if .URL}}<a class="card panel" href="{{.URL}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><svg class="icon go" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      {{else}}<div class="card panel" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span></div>{{end}}</li>
+      <li>{{if .URL}}<a class="card panel" href="{{.URL}}" data-name="{{.Name}}" data-app="{{.App}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><span class="status"><span class="ping"></span></span><svg class="icon go" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      {{else}}<div class="card panel" data-name="{{.Name}}" data-app="{{.App}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span><span class="status"><span class="ping"></span></span></div>{{end}}</li>
     {{end}}
     </ul>
   </section>
   {{else}}
   <div class="message panel"><h1>No services yet</h1><p>Add one to <code>services</code> in your config file, then reload.</p></div>
   {{end}}
+  <div class="widgets">
+  {{range $i, $w := .Widgets}}
+    <section class="widget panel rise" style="--i: {{$i}}" data-widget="{{$w.ID}}" data-kind="{{$w.Kind}}" data-every="{{$w.Every}}" aria-label="{{$w.Name}}">
+      <label>{{if $w.Icon}}<img src="{{$w.Icon}}" alt="" width="24" height="24">{{else}}<svg class="icon" aria-hidden="true"><use href="#i-{{if eq $w.Kind "memory"}}box{{else}}server{{end}}"/></svg>{{end}}<span>{{$w.Name}}</span><input class="switch" type="checkbox" role="switch" checked></label>
+      <div class="body"><div class="skeleton"></div></div>
+    </section>
+  {{end}}
+  </div>
   {{if .Controls}}<div class="foot"><a class="btn" href="/containers"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Manage containers</a></div>{{end}}
 </main>
 </div>
+<dialog class="palette" id="palette" aria-label="Command palette">
+  <input type="text" role="combobox" aria-expanded="true" aria-controls="commands" aria-label="Search services, books and settings" placeholder="Open a service, find a book, change the theme" autocomplete="off" spellcheck="false">
+  <ul id="commands" role="listbox" aria-label="Results"></ul>
+  <p class="none" hidden>Nothing matches. Try fewer letters.</p>
+</dialog>
 </body>
 </html>

@@ -1,5 +1,6 @@
 {
   "title": "Homelab",
+  "disks": ["/"],
   "docker": { "read": "http://127.0.0.1:2375", "control": "http://127.0.0.1:2376", "password": "" },
   "widgets": {
     "audiobookshelf": { "url": "http://localhost:13378", "key": "" },
