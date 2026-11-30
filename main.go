@@ -4,11 +4,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"html/template"
 	"io"
 	"log"
 	"net"
@@ -20,11 +18,6 @@ import (
 	"time"
 )
 
-//go:embed *.html
-var files embed.FS
-
-var pages = template.Must(template.ParseFS(files, "*.html"))
-
 type Service struct {
 	Name   string `json:"name"`
 	Group  string `json:"group"`
@@ -32,6 +25,8 @@ type Service struct {
 	Public string `json:"public"`
 	// Container is the Docker container that may be started and stopped.
 	Container string `json:"container"`
+	// Icon is a bundled logo name or an image URL; the service name is the default.
+	Icon string `json:"icon"`
 }
 
 type Config struct {
@@ -45,11 +40,14 @@ type Config struct {
 	Docker Docker `json:"docker"`
 }
 
-type Link struct{ Name, URL, Host string }
+type Link struct {
+	Name, URL, Host string
+	look
+}
 
 type Group struct {
-	Name  string
-	Links []Link
+	Name, Icon string
+	Links      []Link
 }
 
 // loadConfig runs on every request, so edits show on refresh without a restart.
@@ -85,11 +83,11 @@ func groups(services []Service, local bool) []Group {
 		if !ok {
 			i = len(out)
 			index[s.Group] = i
-			out = append(out, Group{Name: s.Group})
+			out = append(out, Group{Name: s.Group, Icon: groupIcon(s.Group)})
 		}
 		_, host, _ := strings.Cut(url, "://")
 		host, _, _ = strings.Cut(host, "/")
-		out[i].Links = append(out[i].Links, Link{s.Name, url, host})
+		out[i].Links = append(out[i].Links, Link{s.Name, url, host, lookFor(s)})
 	}
 	return out
 }
@@ -218,6 +216,7 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.Handler
 				"Local":    local,
 				"Groups":   groups(cfg.Services, local),
 				"Widgets":  widgets(cfg),
+				"Count":    len(cfg.Services),
 				"Controls": cfg.Docker.enabled() && directLAN(r),
 			})
 		}
@@ -245,6 +244,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handler(*configPath, home))
+	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath))
 	containerRoutes(mux, *configPath)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}

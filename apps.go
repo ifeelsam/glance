@@ -85,14 +85,25 @@ func audiobookshelf(a API) func(context.Context) ([]Stat, error) {
 			size += s.TotalSize
 		}
 		return []Stat{
-			{"Listened today", hoursText(listening.Today)},
-			{"Last 7 days", hoursText(lastDays(listening.Days, time.Now(), 7))},
-			{"All time", hoursText(listening.TotalTime)},
-			{"Books", fmt.Sprintf("%.0f", books)},
-			{"Library length", hoursText(duration)},
-			{"Library size", bytesText(size)},
+			{Label: "Listened today", Value: hoursText(listening.Today)},
+			{Label: "Last 7 days", Value: hoursText(lastDays(listening.Days, time.Now(), 7)), Bars: week(listening.Days, time.Now())},
+			{Label: "All time", Value: hoursText(listening.TotalTime)},
+			{Label: "Books", Value: countText(int(books))},
+			{Label: "Library length", Value: hoursText(duration)},
+			{Label: "Library size", Value: bytesText(size)},
 		}, nil
 	}
+}
+
+// week is one bar per day for the last seven, oldest first.
+func week(days map[string]float64, now time.Time) []Point {
+	var out []Point
+	for i := 6; i >= 0; i-- {
+		day := now.AddDate(0, 0, -i)
+		n := days[day.Format(time.DateOnly)]
+		out = append(out, Point{day.Format("Mon"), n, hoursText(n)})
+	}
+	return out
 }
 
 // lastDays sums the per-day seconds (keys "2006-01-02") for the n days ending now.
@@ -108,7 +119,19 @@ func hoursText(seconds float64) string {
 	if m < 60 {
 		return fmt.Sprintf("%dm", m)
 	}
+	if m >= 100*60 {
+		return countText(m/60) + "h" // minutes are noise at this size
+	}
 	return fmt.Sprintf("%dh %dm", m/60, m%60)
+}
+
+// countText adds thousands separators.
+func countText(n int) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // The key needs the server.statistics permission and must belong to an admin.
@@ -118,15 +141,25 @@ func immich(a API) func(context.Context) ([]Stat, error) {
 			Photos int     `json:"photos"`
 			Videos int     `json:"videos"`
 			Usage  float64 `json:"usage"`
+
+			UsagePhotos float64 `json:"usagePhotos"`
+			UsageVideos float64 `json:"usageVideos"`
 		}
 		if err := a.get(ctx, "/api/server/statistics", "x-api-key", a.Key, &s); err != nil {
 			return nil, err
 		}
-		return []Stat{
-			{"Photos", fmt.Sprint(s.Photos)},
-			{"Videos", fmt.Sprint(s.Videos)},
-			{"Storage used", bytesText(s.Usage)},
-		}, nil
+		stats := []Stat{
+			{Label: "Photos", Value: countText(s.Photos)},
+			{Label: "Videos", Value: countText(s.Videos)},
+			{Label: "Storage used", Value: bytesText(s.Usage)},
+		}
+		if s.UsagePhotos+s.UsageVideos > 0 {
+			stats = append(stats, Stat{Label: "Storage by type", Parts: []Point{
+				{"Photos", s.UsagePhotos, bytesText(s.UsagePhotos)},
+				{"Videos", s.UsageVideos, bytesText(s.UsageVideos)},
+			}})
+		}
+		return stats, nil
 	}
 }
 
@@ -150,11 +183,11 @@ func jellyfin(a API) func(context.Context) ([]Stat, error) {
 			}
 		}
 		return []Stat{
-			{"Playing now", fmt.Sprint(playing)},
-			{"Movies", fmt.Sprint(count.MovieCount)},
-			{"Series", fmt.Sprint(count.SeriesCount)},
-			{"Episodes", fmt.Sprint(count.EpisodeCount)},
-			{"Songs", fmt.Sprint(count.SongCount)},
+			{Label: "Playing now", Value: fmt.Sprint(playing)},
+			{Label: "Movies", Value: countText(count.MovieCount)},
+			{Label: "Series", Value: countText(count.SeriesCount)},
+			{Label: "Episodes", Value: countText(count.EpisodeCount)},
+			{Label: "Songs", Value: countText(count.SongCount)},
 		}, nil
 	}
 }

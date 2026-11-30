@@ -86,7 +86,7 @@ func guard(configPath string, next func(http.ResponseWriter, *http.Request, Conf
 			return
 		}
 		if !directLAN(r) {
-			http.Error(w, "container controls work only on the LAN, by IP address", http.StatusForbidden)
+			message(w, http.StatusForbidden, "LAN only", "Container controls work only at home, when the dashboard is opened by the server's IP address.", "/")
 			return
 		}
 		_, password, ok := r.BasicAuth()
@@ -103,6 +103,7 @@ func guard(configPath string, next func(http.ResponseWriter, *http.Request, Conf
 
 type Container struct {
 	Name, Service, State, Status string
+	look
 }
 
 // listContainers reports on the containers named in the config, and no others.
@@ -119,7 +120,7 @@ func listContainers(ctx context.Context, cfg Config) ([]Container, error) {
 		if s.Container == "" {
 			continue
 		}
-		c := Container{Name: s.Container, Service: s.Name, State: "missing", Status: "Not found"}
+		c := Container{Name: s.Container, Service: s.Name, State: "missing", Status: "Not found", look: lookFor(s)}
 		for _, f := range found {
 			for _, n := range f.Names {
 				if n == "/"+s.Container {
@@ -136,11 +137,17 @@ func containersPage(w http.ResponseWriter, r *http.Request, cfg Config) {
 	list, err := listContainers(r.Context(), cfg)
 	var buf bytes.Buffer
 	if err == nil {
-		err = pages.ExecuteTemplate(&buf, "containers.html", map[string]any{"Title": cfg.Title, "Containers": list})
+		running := 0
+		for _, c := range list {
+			if c.State == "running" {
+				running++
+			}
+		}
+		err = pages.ExecuteTemplate(&buf, "containers.html", map[string]any{"Title": cfg.Title, "Containers": list, "Running": running})
 	}
 	if err != nil {
 		log.Printf("containers: %v", err)
-		http.Error(w, "cannot list containers, see server log", http.StatusBadGateway)
+		message(w, http.StatusBadGateway, "Cannot list containers", "Check that the Docker proxies are running, then see the server log.", "/")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -171,11 +178,20 @@ func containerAction(w http.ResponseWriter, r *http.Request, cfg Config) {
 	}
 	if err != nil {
 		log.Printf("%s %s: %v", action, name, err)
-		http.Error(w, "could not "+action+" container, see server log", http.StatusBadGateway)
+		message(w, http.StatusBadGateway, "Could not "+action+" "+name, "Docker refused or did not answer. The server log has the reason.", "/containers")
 		return
 	}
 	log.Printf("%s %s by %s", action, name, r.RemoteAddr)
 	http.Redirect(w, r, "/containers", http.StatusSeeOther)
+}
+
+// message shows a styled error page with a way back.
+func message(w http.ResponseWriter, status int, heading, text, back string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := pages.ExecuteTemplate(w, "message.html", map[string]string{"Heading": heading, "Text": text, "Back": back}); err != nil {
+		log.Print(err)
+	}
 }
 
 // containerRoutes registers the control pages. Cross-origin POSTs are refused so

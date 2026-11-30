@@ -1,7 +1,10 @@
 package main
 
 import (
+	"net/http/httptest"
 	"net/netip"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -47,5 +50,36 @@ func TestGroups(t *testing.T) {
 func TestExampleConfig(t *testing.T) {
 	if _, err := loadConfig("config.example.json"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLookAndStatic(t *testing.T) {
+	if l := lookFor(Service{Name: "Open WebUI"}); !strings.HasPrefix(l.Icon, "/static/icons/open-webui.svg?v=") {
+		t.Error("bundled icon by name:", l.Icon)
+	}
+	if l := lookFor(Service{Name: "Requests", Icon: "jellyseerr"}); !strings.Contains(l.Icon, "jellyseerr") {
+		t.Error("bundled icon by field:", l.Icon)
+	}
+	if l := lookFor(Service{Name: "zigbee"}); l.Icon != "" || l.Initial != "Z" || l.Brand == "" {
+		t.Errorf("fallback: %+v", l)
+	}
+	get := func(path string) int {
+		w := httptest.NewRecorder()
+		staticHandler().ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w.Code
+	}
+	for path, want := range map[string]int{"/static/app.css": 200, "/static/logo.svg": 200, "/static/": 404, "/static/icons/": 404, "/static/../main.go": 404} {
+		if got := get(path); got != want && !(want == 404 && got >= 300) {
+			t.Errorf("%s: %d", path, got)
+		}
+	}
+}
+
+func TestPageRenders(t *testing.T) {
+	w := httptest.NewRecorder()
+	handler("config.example.json", &atomic.Pointer[[]netip.Addr]{})(w, httptest.NewRequest("GET", "/", nil))
+	body := w.Body.String()
+	if w.Code != 200 || strings.Contains(body, "ZgotmplZ") || !strings.Contains(body, "--brand: #8b6cf0") {
+		t.Fatalf("%d %s", w.Code, body)
 	}
 }

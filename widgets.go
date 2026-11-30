@@ -15,25 +15,36 @@ import (
 type Stat struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
+	// Optional extras that change how the stat is drawn.
+	Percent *float64 `json:"percent,omitempty"` // ring gauge
+	Bars    []Point  `json:"bars,omitempty"`    // column chart
+	Parts   []Point  `json:"parts,omitempty"`   // split bar
+}
+
+type Point struct {
+	Label string  `json:"label"`
+	N     float64 `json:"n"`
+	Text  string  `json:"text"`
 }
 
 type widget struct {
 	ID, Name string
 	Every    int // refresh interval in seconds
 	fetch    func(context.Context) ([]Stat, error)
+	Icon     string
 }
 
 // widgets lists what this config can show.
 func widgets(c Config) []widget {
-	list := []widget{{"system", "Server", 5, systemStats}}
+	list := []widget{{"system", "Server", 5, systemStats, ""}}
 	if a := c.Widgets.Audiobookshelf; a.set() {
-		list = append(list, widget{"audiobookshelf", "Audiobookshelf", 60, audiobookshelf(a)})
+		list = append(list, widget{"audiobookshelf", "Audiobookshelf", 60, audiobookshelf(a), iconURL("audiobookshelf")})
 	}
 	if a := c.Widgets.Immich; a.set() {
-		list = append(list, widget{"immich", "Immich", 60, immich(a)})
+		list = append(list, widget{"immich", "Immich", 60, immich(a), iconURL("immich")})
 	}
 	if a := c.Widgets.Jellyfin; a.set() {
-		list = append(list, widget{"jellyfin", "Jellyfin", 30, jellyfin(a)})
+		list = append(list, widget{"jellyfin", "Jellyfin", 30, jellyfin(a), iconURL("jellyfin")})
 	}
 	return list
 }
@@ -142,10 +153,11 @@ func systemStats(ctx context.Context) ([]Stat, error) {
 	if err != nil {
 		return nil, err
 	}
+	ram := 100 * float64(used) / float64(total)
 	return []Stat{
-		{"CPU", fmt.Sprintf("%.0f%%", cpu)},
-		{"RAM", fmt.Sprintf("%s of %s", bytesText(float64(used)), bytesText(float64(total)))},
-		{"Uptime", fmt.Sprintf("%dd %dh", int(up)/86400, int(up)%86400/3600)},
+		{Label: "CPU", Value: fmt.Sprintf("%.0f%%", cpu), Percent: &cpu},
+		{Label: "RAM", Value: fmt.Sprintf("%s of %s", bytesText(float64(used)), bytesText(float64(total))), Percent: &ram},
+		{Label: "Uptime", Value: fmt.Sprintf("%dd %dh", int(up)/86400, int(up)%86400/3600)},
 	}, nil
 }
 

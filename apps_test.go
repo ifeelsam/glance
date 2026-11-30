@@ -70,3 +70,14 @@ func TestJellyfin(t *testing.T) {
 	})
 	check(t, jellyfin(a), map[string]string{"Playing now": "1", "Movies": "5", "Episodes": "40"})
 }
+
+func TestText(t *testing.T) {
+	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", 1234567: "1,234,567", -1000: "-1,000"} {
+		if got := countText(n); got != want {
+			t.Errorf("countText(%d) = %q, want %q", n, got, want)
+		}
+	}
+	if got := hoursText(2170 * 3600); got != "2,170h" {
+		t.Error(got)
+	}
+}
