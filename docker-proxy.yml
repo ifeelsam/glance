@@ -1,0 +1,35 @@
+# Two locked-down proxies in front of the Docker socket, loopback only.
+# Start/stop needs POST=1. With CONTAINERS=1 that would also allow creating
+# containers (root on the host), so reading and control are kept apart.
+#
+#   docker compose -f docker-proxy.yml up -d
+services:
+  homelab-docker-read:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 0
+      EVENTS: 0
+      PING: 0
+      VERSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - 127.0.0.1:2375:2375
+
+  homelab-docker-control:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      POST: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      CONTAINERS: 0
+      EVENTS: 0
+      PING: 0
+      VERSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - 127.0.0.1:2376:2375

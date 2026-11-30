@@ -4,7 +4,7 @@ package main
 import (
 	"bytes"
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -20,16 +20,18 @@ import (
 	"time"
 )
 
-//go:embed index.html
-var indexHTML string
+//go:embed *.html
+var files embed.FS
 
-var page = template.Must(template.New("index").Parse(indexHTML))
+var pages = template.Must(template.ParseFS(files, "*.html"))
 
 type Service struct {
 	Name   string `json:"name"`
 	Group  string `json:"group"`
 	Local  string `json:"local"`
 	Public string `json:"public"`
+	// Container is the Docker container that may be started and stopped.
+	Container string `json:"container"`
 }
 
 type Config struct {
@@ -40,6 +42,7 @@ type Config struct {
 		Immich         API `json:"immich"`
 		Jellyfin       API `json:"jellyfin"`
 	} `json:"widgets"`
+	Docker Docker `json:"docker"`
 }
 
 type Link struct{ Name, URL, Host string }
@@ -61,6 +64,9 @@ func loadConfig(path string) (Config, error) {
 	d.DisallowUnknownFields() // catch typos like "pubic"
 	if err := d.Decode(&c); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if p := c.Docker.Password; p != "" && len(p) < minPassword {
+		return c, fmt.Errorf("%s: docker.password needs at least %d characters", path, minPassword)
 	}
 	return c, nil
 }
@@ -206,12 +212,13 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.Handler
 		cfg, err := loadConfig(configPath)
 		var buf bytes.Buffer
 		if err == nil {
-			err = page.Execute(&buf, map[string]any{
-				"Title":   cfg.Title,
-				"Mode":    mode,
-				"Local":   local,
-				"Groups":  groups(cfg.Services, local),
-				"Widgets": widgets(cfg),
+			err = pages.ExecuteTemplate(&buf, "index.html", map[string]any{
+				"Title":    cfg.Title,
+				"Mode":     mode,
+				"Local":    local,
+				"Groups":   groups(cfg.Services, local),
+				"Widgets":  widgets(cfg),
+				"Controls": cfg.Docker.enabled() && directLAN(r),
 			})
 		}
 		if err != nil {
@@ -239,6 +246,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handler(*configPath, home))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath))
+	containerRoutes(mux, *configPath)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("listening on %s", *addr)
 	log.Fatal(server.ListenAndServe())

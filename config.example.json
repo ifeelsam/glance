@@ -1,22 +1,23 @@
 {
   "title": "Homelab",
+  "docker": { "read": "http://127.0.0.1:2375", "control": "http://127.0.0.1:2376", "password": "" },
   "widgets": {
     "audiobookshelf": { "url": "http://localhost:13378", "key": "" },
     "immich": { "url": "http://localhost:2283", "key": "" },
     "jellyfin": { "url": "http://localhost:8096", "key": "" }
   },
   "services": [
-    {"name": "Jellyfin", "group": "Media", "local": "http://192.168.1.10:8096", "public": "https://jellyfin.example.com"},
-    {"name": "Audiobookshelf", "group": "Media", "local": "http://192.168.1.10:13378", "public": "https://books.example.com"},
-    {"name": "Immich", "group": "Media", "local": "http://192.168.1.10:2283", "public": "https://photos.example.com"},
+    {"name": "Jellyfin", "group": "Media", "local": "http://192.168.1.10:8096", "public": "https://jellyfin.example.com", "container": "jellyfin"},
+    {"name": "Audiobookshelf", "group": "Media", "local": "http://192.168.1.10:13378", "public": "https://books.example.com", "container": "audiobookshelf"},
+    {"name": "Immich", "group": "Media", "local": "http://192.168.1.10:2283", "public": "https://photos.example.com", "container": "immich_server"},
     {"name": "Nextcloud", "group": "Files", "local": "", "public": "https://cloud.example.com"},
-    {"name": "Open WebUI", "group": "AI", "local": "http://192.168.1.10:3000", "public": "https://ai.example.com"},
-    {"name": "Jellyseerr", "group": "Requests", "local": "http://192.168.1.10:5055", "public": "https://requests.example.com"},
-    {"name": "Wizarr", "group": "Requests", "local": "http://192.168.1.10:5690", "public": "https://invite.example.com"},
-    {"name": "Sonarr", "group": "Downloads", "local": "http://192.168.1.10:8989", "public": ""},
-    {"name": "Radarr", "group": "Downloads", "local": "http://192.168.1.10:7878", "public": ""},
-    {"name": "Chaptarr", "group": "Downloads", "local": "http://192.168.1.10:8789", "public": ""},
-    {"name": "Prowlarr", "group": "Downloads", "local": "http://192.168.1.10:9696", "public": ""},
-    {"name": "qBittorrent", "group": "Downloads", "local": "http://192.168.1.10:8081", "public": ""}
+    {"name": "Open WebUI", "group": "AI", "local": "http://192.168.1.10:3000", "public": "https://ai.example.com", "container": "open-webui"},
+    {"name": "Jellyseerr", "group": "Requests", "local": "http://192.168.1.10:5055", "public": "https://requests.example.com", "container": "jellyseerr"},
+    {"name": "Wizarr", "group": "Requests", "local": "http://192.168.1.10:5690", "public": "https://invite.example.com", "container": "wizarr"},
+    {"name": "Sonarr", "group": "Downloads", "local": "http://192.168.1.10:8989", "public": "", "container": "sonarr"},
+    {"name": "Radarr", "group": "Downloads", "local": "http://192.168.1.10:7878", "public": "", "container": "radarr"},
+    {"name": "Chaptarr", "group": "Downloads", "local": "http://192.168.1.10:8789", "public": "", "container": "chaptarr"},
+    {"name": "Prowlarr", "group": "Downloads", "local": "http://192.168.1.10:9696", "public": "", "container": "prowlarr"},
+    {"name": "qBittorrent", "group": "Downloads", "local": "http://192.168.1.10:8081", "public": "", "container": "qbittorrent"}
   ]
 }

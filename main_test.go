@@ -30,9 +30,9 @@ func TestIsLocal(t *testing.T) {
 
 func TestGroups(t *testing.T) {
 	s := []Service{
-		{"A", "x", "http://10.0.0.1:1", "https://a.example.com"},
-		{"B", "y", "http://10.0.0.1:2", ""},
-		{"C", "x", "", "https://c.example.com"},
+		{Name: "A", Group: "x", Local: "http://10.0.0.1:1", Public: "https://a.example.com"},
+		{Name: "B", Group: "y", Local: "http://10.0.0.1:2"},
+		{Name: "C", Group: "x", Public: "https://c.example.com"},
 	}
 	away := groups(s, false)
 	if len(away) != 2 || len(away[0].Links) != 2 || away[1].Links[0].URL != "" {

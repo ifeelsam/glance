@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Containers · {{.Title}}</title>
+{{template "style"}}
+</head>
+<body>
+<header>
+  <h1>Containers</h1>
+  <a class="manage" href="/">Back</a>
+</header>
+<main>
+  <h2>Listed in config</h2>
+  <ul>
+  {{range .Containers}}
+    <li class="card row">
+      <span><strong>{{.Service}}</strong><small>{{.Status}}</small></span>
+      {{if eq .State "running"}}
+      <form method="post" action="/containers/{{.Name}}/stop" onsubmit="return confirm('Stop ' + {{.Service}} + '?')"><button>Stop</button></form>
+      {{else if ne .State "missing"}}
+      <form method="post" action="/containers/{{.Name}}/start"><button>Start</button></form>
+      {{end}}
+    </li>
+  {{end}}
+  </ul>
+</main>
+</body>
+</html>

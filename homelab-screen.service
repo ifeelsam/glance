@@ -6,6 +6,8 @@ Wants=network-online.target
 [Service]
 ExecStart=/usr/local/bin/homelab-screen -config /etc/homelab-screen/config.json
 DynamicUser=yes
+# Grants read access to the config, which holds API keys.
+SupplementaryGroups=homelab-screen
 ProtectSystem=strict
 ProtectHome=yes
 NoNewPrivileges=yes
