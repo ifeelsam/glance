@@ -29,6 +29,12 @@ func widgets(c Config) []widget {
 	if a := c.Widgets.Audiobookshelf; a.set() {
 		list = append(list, widget{"audiobookshelf", "Audiobookshelf", 60, audiobookshelf(a)})
 	}
+	if a := c.Widgets.Immich; a.set() {
+		list = append(list, widget{"immich", "Immich", 60, immich(a)})
+	}
+	if a := c.Widgets.Jellyfin; a.set() {
+		list = append(list, widget{"jellyfin", "Jellyfin", 30, jellyfin(a)})
+	}
 	return list
 }
 

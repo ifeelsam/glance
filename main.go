@@ -37,6 +37,8 @@ type Config struct {
 	Services []Service `json:"services"`
 	Widgets  struct {
 		Audiobookshelf API `json:"audiobookshelf"`
+		Immich         API `json:"immich"`
+		Jellyfin       API `json:"jellyfin"`
 	} `json:"widgets"`
 }
 

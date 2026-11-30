@@ -55,3 +55,18 @@ func TestAudiobookshelf(t *testing.T) {
 		t.Fatal("want error for bad key")
 	}
 }
+
+func TestImmich(t *testing.T) {
+	a := fakeApp(t, "x-api-key", "k", map[string]string{
+		"/api/server/statistics": `{"photos":12,"videos":3,"usage":1048576}`,
+	})
+	check(t, immich(a), map[string]string{"Photos": "12", "Videos": "3", "Storage used": "1.0 MiB"})
+}
+
+func TestJellyfin(t *testing.T) {
+	a := fakeApp(t, "Authorization", `MediaBrowser Token="k"`, map[string]string{
+		"/Items/Counts": `{"MovieCount":5,"SeriesCount":2,"EpisodeCount":40,"SongCount":0}`,
+		"/Sessions":     `[{"NowPlayingItem":{"Name":"x"}},{"UserName":"idle"}]`,
+	})
+	check(t, jellyfin(a), map[string]string{"Playing now": "1", "Movies": "5", "Episodes": "40"})
+}

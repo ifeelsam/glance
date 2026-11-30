@@ -110,3 +110,51 @@ func hoursText(seconds float64) string {
 	}
 	return fmt.Sprintf("%dh %dm", m/60, m%60)
 }
+
+// The key needs the server.statistics permission and must belong to an admin.
+func immich(a API) func(context.Context) ([]Stat, error) {
+	return func(ctx context.Context) ([]Stat, error) {
+		var s struct {
+			Photos int     `json:"photos"`
+			Videos int     `json:"videos"`
+			Usage  float64 `json:"usage"`
+		}
+		if err := a.get(ctx, "/api/server/statistics", "x-api-key", a.Key, &s); err != nil {
+			return nil, err
+		}
+		return []Stat{
+			{"Photos", fmt.Sprint(s.Photos)},
+			{"Videos", fmt.Sprint(s.Videos)},
+			{"Storage used", bytesText(s.Usage)},
+		}, nil
+	}
+}
+
+func jellyfin(a API) func(context.Context) ([]Stat, error) {
+	return func(ctx context.Context) ([]Stat, error) {
+		get := func(path string, v any) error {
+			return a.get(ctx, path, "Authorization", `MediaBrowser Token="`+a.Key+`"`, v)
+		}
+		var count struct{ MovieCount, SeriesCount, EpisodeCount, SongCount int }
+		if err := get("/Items/Counts", &count); err != nil {
+			return nil, err
+		}
+		var sessions []struct{ NowPlayingItem *struct{} }
+		if err := get("/Sessions", &sessions); err != nil {
+			return nil, err
+		}
+		playing := 0
+		for _, s := range sessions {
+			if s.NowPlayingItem != nil {
+				playing++
+			}
+		}
+		return []Stat{
+			{"Playing now", fmt.Sprint(playing)},
+			{"Movies", fmt.Sprint(count.MovieCount)},
+			{"Series", fmt.Sprint(count.SeriesCount)},
+			{"Episodes", fmt.Sprint(count.EpisodeCount)},
+			{"Songs", fmt.Sprint(count.SongCount)},
+		}, nil
+	}
+}
