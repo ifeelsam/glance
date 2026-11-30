@@ -35,6 +35,9 @@ type Service struct {
 type Config struct {
 	Title    string    `json:"title"`
 	Services []Service `json:"services"`
+	Widgets  struct {
+		Audiobookshelf API `json:"audiobookshelf"`
+	} `json:"widgets"`
 }
 
 type Link struct{ Name, URL, Host string }

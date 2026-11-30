@@ -25,7 +25,11 @@ type widget struct {
 
 // widgets lists what this config can show.
 func widgets(c Config) []widget {
-	return []widget{{"system", "Server", 5, systemStats}}
+	list := []widget{{"system", "Server", 5, systemStats}}
+	if a := c.Widgets.Audiobookshelf; a.set() {
+		list = append(list, widget{"audiobookshelf", "Audiobookshelf", 60, audiobookshelf(a)})
+	}
+	return list
 }
 
 // widgetHandler serves one widget's numbers. The browser only asks for widgets

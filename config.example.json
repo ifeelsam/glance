@@ -1,5 +1,8 @@
 {
   "title": "Homelab",
+  "widgets": {
+    "audiobookshelf": { "url": "http://localhost:13378", "key": "" }
+  },
   "services": [
     {"name": "Jellyfin", "group": "Media", "local": "http://192.168.1.10:8096", "public": "https://jellyfin.example.com"},
     {"name": "Audiobookshelf", "group": "Media", "local": "http://192.168.1.10:13378", "public": "https://books.example.com"},
