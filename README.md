@@ -54,13 +54,45 @@ Up/down checks run from the server against each service's local URL (public if
 there is none), cached for 20 seconds. Any answer below HTTP 500 counts as up.
 Self-signed certificates are accepted for private IP addresses only.
 
-Anyone who can open the dashboard sees widget data, book covers and container
-names. Keys never reach the browser.
+Anyone who can open the dashboard sees widget data, book covers, outage history,
+container names and ports. Keys never reach the browser.
 
-## Container start/stop
+## Watching and alerts
+
+The server checks every service every 30 seconds (`-interval`), whether or not
+the page is open. A service counts as down after two failed checks in a row.
+Each card shows its last 24 hours, the Activity widget lists changes, and history
+survives restarts in the `-state` file.
+
+For phone alerts set `notify` to an [ntfy](https://ntfy.sh) topic URL, a Discord
+webhook, or any URL that accepts a text POST:
+
+    "notify": "https://ntfy.sh/pick-a-long-random-name"
+
+Then send a test:
+
+    sudo homelab-screen -config /etc/homelab-screen/config.json -test-notify
+
+You are told when a service goes down or comes back, when a disk passes 90% full
+and when a sensor passes 85°C. Anyone who knows a public ntfy topic can read it.
+The dashboard runs on the server it watches, so it cannot report that server
+being off or offline.
+
+## Details panel and setup check
+
+The `⋯` button on a card (or "details" in the palette) shows uptime and outage
+history. On the LAN, after the control password, it also restarts, stops and
+starts the container and follows its last 200 log lines.
+
+The Setup check widget appears when a local URL uses a port its container does
+not publish, or a container with an open port is missing from the dashboard.
+Containers on the host network publish no ports and are not checked.
+
+## Container controls
 
 Off until `docker.password` (10+ characters) is set. Then open the dashboard by
-the server's LAN IP and follow "Manage containers". Any username works. Only
+the server's LAN IP and use a card's details panel, or "Manage containers". To
+open it by hostname instead, list the name: `"hosts": ["myserver"]`. Any username works. Only
 containers named in a service's `container` field are listed or controllable.
 
 Start the two socket proxies on the server:
@@ -69,8 +101,9 @@ Start the two socket proxies on the server:
 
 Know the limits:
 
-- Controls are refused through the tunnel or any proxy, and for hostnames. Use
-  `http://<LAN IP>:7070`.
+- Controls and logs are refused through the tunnel or any proxy, and for
+  hostnames not listed in `docker.hosts`. List only names you control.
+- Logs can contain secrets. They need the same password.
 - That is plain HTTP, so the password is readable by someone sniffing your LAN.
   Do not reuse an important one.
 - The proxies listen on loopback without auth. Any process on the server,
