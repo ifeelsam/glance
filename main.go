@@ -202,10 +202,11 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.Handler
 		var buf bytes.Buffer
 		if err == nil {
 			err = page.Execute(&buf, map[string]any{
-				"Title":  cfg.Title,
-				"Mode":   mode,
-				"Local":  local,
-				"Groups": groups(cfg.Services, local),
+				"Title":   cfg.Title,
+				"Mode":    mode,
+				"Local":   local,
+				"Groups":  groups(cfg.Services, local),
+				"Widgets": widgets(cfg),
 			})
 		}
 		if err != nil {
@@ -232,6 +233,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handler(*configPath, home))
+	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath))
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("listening on %s", *addr)
 	log.Fatal(server.ListenAndServe())

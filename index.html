@@ -26,6 +26,14 @@
   .card strong { display: block; }
   .card small { display: block; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   div.card { opacity: .5; }
+  .widgets { display: grid; gap: .75rem; margin-top: 2rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+  .widget { padding: .9rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .widget label { display: flex; justify-content: space-between; font-weight: 600; cursor: pointer; }
+  .widget input { accent-color: var(--accent); }
+  .widget:has(input:not(:checked)) dl { display: none; }
+  dl > div { display: flex; justify-content: space-between; gap: 1rem; margin-top: .35rem; }
+  dt { color: var(--dim); }
+  dd { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -41,6 +49,14 @@
   </nav>
 </header>
 <main>
+<div class="widgets">
+{{range .Widgets}}
+  <section class="widget" data-widget="{{.ID}}" data-every="{{.Every}}">
+    <label>{{.Name}} <input type="checkbox" checked></label>
+    <dl>Loading</dl>
+  </section>
+{{end}}
+</div>
 {{range .Groups}}
   <h2>{{.Name}}</h2>
   <ul>
@@ -51,5 +67,42 @@
   </ul>
 {{end}}
 </main>
+<script>
+// A widget that is switched off stops fetching. The choice stays in this browser.
+for (const box of document.querySelectorAll('[data-widget]')) {
+  const id = box.dataset.widget, check = box.querySelector('input'), list = box.querySelector('dl');
+  const key = 'widget-off:' + id;
+  let timer;
+  async function load() {
+    clearTimeout(timer);
+    if (!check.checked) return;
+    if (!document.hidden) {
+      try {
+        const res = await fetch('/widgets/' + id);
+        if (!res.ok) throw new Error(res.status);
+        list.replaceChildren(...(await res.json()).map(stat => {
+          const row = document.createElement('div');
+          const dt = document.createElement('dt'), dd = document.createElement('dd');
+          dt.textContent = stat.label;
+          dd.textContent = stat.value;
+          row.append(dt, dd);
+          return row;
+        }));
+      } catch {
+        list.textContent = 'Unavailable';
+      }
+    }
+    clearTimeout(timer);
+    timer = setTimeout(load, box.dataset.every * 1000);
+  }
+  check.checked = !localStorage.getItem(key);
+  check.addEventListener('change', () => {
+    check.checked ? localStorage.removeItem(key) : localStorage.setItem(key, '1');
+    load();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  load();
+}
+</script>
 </body>
 </html>
