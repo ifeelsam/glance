@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMonitor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	m := newMonitor(path)
+	at := time.Unix(1_800_000_000, 0)
+	step := func(up bool, minutes int) []string {
+		return m.observe([]Status{{Name: "A", Up: up, MS: 5}}, at.Add(time.Duration(minutes)*time.Minute))
+	}
+	if n := step(true, 0); len(n) != 0 {
+		t.Fatal("first sight is not news", n)
+	}
+	if n := step(false, 1); len(n) != 0 || !m.latest[0].Up {
+		t.Fatal("one failure must not count", n)
+	}
+	if n := step(false, 2); len(n) != 1 || !strings.Contains(n[0], "A is down") {
+		t.Fatal(n)
+	}
+	if n := step(false, 3); len(n) != 0 {
+		t.Fatal("told twice", n)
+	}
+	if n := step(true, 12); len(n) != 1 || !strings.Contains(n[0], "back after 10m") {
+		t.Fatal(n)
+	}
+	got := m.statuses(canceled())[0]
+	if got.Day != 40 || got.Bars[slotCount-1] < 0 || got.Bars[0] != -1 || len(m.events()) != 2 || !m.events()[0].Up {
+		t.Fatalf("%+v %+v", got, m.events())
+	}
+	if err := m.save(); err != nil {
+		t.Fatal(err)
+	}
+	again := newMonitor(path)
+	if len(again.events()) != 2 || !again.state.Services["A"].Up {
+		t.Fatal("history lost on restart")
+	}
+	again.observe(nil, at)
+	if len(again.state.Services) != 0 {
+		t.Fatal("removed service kept")
+	}
+	// old periods fall away
+	list := addTally(nil, 1, true, 2)
+	list = addTally(addTally(list, 2, false, 2), 3, false, 2)
+	if len(list) != 2 || share(list) != 0 || share(nil) != -1 {
+		t.Fatal(list)
+	}
+	if len(m.limit("d", 91, 90, 85, "full")) != 1 || len(m.limit("d", 95, 90, 85, "full")) != 0 || len(m.limit("d", 88, 90, 85, "full")) != 0 {
+		t.Fatal("alert should fire once")
+	}
+	m.limit("d", 80, 90, 85, "full")
+	if len(m.limit("d", 92, 90, 85, "full")) != 1 {
+		t.Fatal("alert should re-arm")
+	}
+}
+
+func canceled() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
+
+func TestNotify(t *testing.T) {
+	var title, body string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		title, body = r.Header.Get("Title"), string(b)
+	}))
+	defer s.Close()
+	if err := notify(context.Background(), s.URL+"/topic", "Home", "down"); err != nil || title != "Home" || body != "down" {
+		t.Fatal(err, title, body)
+	}
+	err := notify(context.Background(), "http://127.0.0.1:1/secret-topic", "Home", "x")
+	if err == nil || strings.Contains(err.Error(), "secret-topic") {
+		t.Fatal("error must not reveal the URL:", err)
+	}
+}
+
+func TestCompare(t *testing.T) {
+	mk := func(name, ip string, ports ...int) (c dockerContainer) {
+		c.Names = []string{"/" + name}
+		for _, p := range ports {
+			c.Ports = append(c.Ports, struct {
+				IP         string
+				PublicPort int
+				Type       string
+			}{ip, p, "tcp"})
+		}
+		return c
+	}
+	got := compare(
+		[]Service{
+			{Name: "Wrong", Local: "http://myserver:3000/x", Container: "webui"},
+			{Name: "Right", Local: "http://myserver:8096", Container: "jelly"},
+			{Name: "HostNet", Local: "http://myserver:1", Container: "host"},
+		},
+		[]dockerContainer{mk("webui", "0.0.0.0", 8085), mk("jelly", "0.0.0.0", 8096, 8920), mk("host", ""), mk("new", "0.0.0.0", 9000), mk("private", "127.0.0.1", 2375), mk("homelab-docker-read", "0.0.0.0", 7)},
+	)
+	if len(got.Mismatches) != 1 || got.Mismatches[0].Suggested[0] != "http://myserver:8085/x" {
+		t.Fatalf("%+v", got.Mismatches)
+	}
+	if len(got.Found) != 1 || got.Found[0].Container != "new" {
+		t.Fatalf("%+v", got.Found)
+	}
+}
+
+func TestPlainLogs(t *testing.T) {
+	frame := func(s string) string { return "\x01\x00\x00\x00\x00\x00\x00" + string(rune(len(s))) + s }
+	if got := plainLogs([]byte(frame("one\n") + frame("\x1b[31mtwo\x1b[0m\n"))); got != "one\ntwo\n" {
+		t.Fatalf("%q", got)
+	}
+	if got := plainLogs([]byte("tty line\n")); got != "tty line\n" {
+		t.Fatalf("%q", got)
+	}
+}

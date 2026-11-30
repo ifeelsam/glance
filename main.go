@@ -40,10 +40,13 @@ type Config struct {
 	Docker Docker `json:"docker"`
 	// Disks are mount points shown in the server room; "/" by default.
 	Disks []string `json:"disks"`
+	// Notify is an ntfy topic, Discord webhook or similar URL for alerts.
+	Notify string `json:"notify"`
 }
 
 type Link struct {
-	Name, URL, Host string
+	Name, URL, Host          string
+	Local, Public, Container string
 	look
 }
 
@@ -64,6 +67,9 @@ func loadConfig(path string) (Config, error) {
 	d.DisallowUnknownFields() // catch typos like "pubic"
 	if err := d.Decode(&c); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if n := c.Notify; n != "" && !strings.HasPrefix(n, "https://") && !strings.HasPrefix(n, "http://") {
+		return c, fmt.Errorf("%s: notify must be an http or https URL", path)
 	}
 	if p := c.Docker.Password; p != "" && len(p) < minPassword {
 		return c, fmt.Errorf("%s: docker.password needs at least %d characters", path, minPassword)
@@ -89,7 +95,7 @@ func groups(services []Service, local bool) []Group {
 		}
 		_, host, _ := strings.Cut(url, "://")
 		host, _, _ = strings.Cut(host, "/")
-		out[i].Links = append(out[i].Links, Link{s.Name, url, host, lookFor(s)})
+		out[i].Links = append(out[i].Links, Link{s.Name, url, host, s.Local, s.Public, s.Container, lookFor(s)})
 	}
 	return out
 }
@@ -217,9 +223,10 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.Handler
 				"Mode":     mode,
 				"Local":    local,
 				"Groups":   groups(cfg.Services, local),
-				"Widgets":  widgets(cfg),
+				"Widgets":  widgets(cfg, nil),
 				"Count":    len(cfg.Services),
-				"Controls": cfg.Docker.enabled() && directLAN(r),
+				"Controls": cfg.Docker.enabled() && directLAN(r, cfg.Docker.Hosts),
+				"Docker":   cfg.Docker.enabled(),
 			})
 		}
 		if err != nil {
@@ -236,20 +243,39 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.Handler
 func main() {
 	addr := flag.String("addr", ":7070", "listen address")
 	configPath := flag.String("config", "config.json", "path to config file")
+	statePath := flag.String("state", "state.json", "where uptime history is kept")
+	every := flag.Duration("interval", 30*time.Second, "time between up/down checks")
+	testNotify := flag.Bool("test-notify", false, "send a test alert and exit")
 	flag.Parse()
 
-	if _, err := loadConfig(*configPath); err != nil {
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
 		log.Fatal(err)
 	}
+	if *testNotify {
+		if cfg.Notify == "" {
+			log.Fatal("set \"notify\" in the config first")
+		}
+		if err := notify(context.Background(), cfg.Notify, cfg.Title, "👋 Test alert: notifications work"); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("test alert sent")
+		return
+	}
+	if *every < time.Second {
+		log.Fatal("-interval must be at least 1s")
+	}
+	monitor := newMonitor(*statePath)
+	go monitor.run(*configPath, *every)
 	home := &atomic.Pointer[[]netip.Addr]{}
 	go watchHome(home)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handler(*configPath, home))
 	mux.Handle("GET /static/", staticHandler())
-	mux.HandleFunc("GET /status", statusHandler(*configPath))
+	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
-	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath))
+	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
 	containerRoutes(mux, *configPath)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("listening on %s", *addr)

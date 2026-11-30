@@ -65,6 +65,10 @@ func TestContainerControls(t *testing.T) {
 		{"cross origin", stop, ok, map[string]string{"Origin": "http://evil.example.com"}, 403},
 		{"unlisted container", "/containers/secret/stop", ok, nil, 404},
 		{"unlisted action", "/containers/jellyfin/kill", ok, nil, 404},
+		{"api no password", "/api/containers/jellyfin/restart", "", nil, 401},
+		{"api tunnel", "/api/containers/jellyfin/restart", ok, map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}, 403},
+		{"api unlisted", "/api/containers/secret/restart", ok, nil, 404},
+		{"api cross origin", "/api/containers/jellyfin/restart", ok, map[string]string{"Origin": "http://evil.example.com"}, 403},
 	}
 	for _, c := range refused {
 		if w := do("POST", c.path, c.password, c.headers); w.Code != c.want {
@@ -80,6 +84,23 @@ func TestContainerControls(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0] != "POST "+stop {
 		t.Fatalf("calls: %v", calls)
+	}
+	calls = nil
+	if w := do("POST", "/api/containers/jellyfin/restart", ok, nil); w.Code != 204 || strings.Join(calls, ",") != "POST /containers/jellyfin/stop,POST /containers/jellyfin/start" {
+		t.Fatalf("restart: %d %v", w.Code, calls)
+	}
+	for path, want := range map[string]int{"/api/containers/secret/logs": 404, "/api/containers/jellyfin/logs": 200} {
+		if w := do("GET", path, ok, nil); w.Code != want {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+		if w := do("GET", path, "", nil); w.Code != 401 {
+			t.Errorf("%s without password: %d", path, w.Code)
+		}
+	}
+	named := httptest.NewRequest("GET", "http://myserver:7070/", nil)
+	named.RemoteAddr = "192.168.1.20:1"
+	if directLAN(named, nil) || !directLAN(named, []string{"MyServer"}) {
+		t.Error("hostnames must be refused unless listed")
 	}
 	w := do("GET", "/containers", ok, nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Up 1 day") || strings.Contains(w.Body.String(), "secret") {

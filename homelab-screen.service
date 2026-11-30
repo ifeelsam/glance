@@ -4,7 +4,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/homelab-screen -config /etc/homelab-screen/config.json
+ExecStart=/usr/local/bin/homelab-screen -config /etc/homelab-screen/config.json -state /var/lib/homelab-screen/state.json
+# Uptime history lives here and survives restarts.
+StateDirectory=homelab-screen
 DynamicUser=yes
 # Grants read access to the config, which holds API keys.
 SupplementaryGroups=homelab-screen

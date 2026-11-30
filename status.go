@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
-	"log"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -16,6 +14,11 @@ type Status struct {
 	Name string `json:"name"`
 	Up   bool   `json:"up"`
 	MS   int64  `json:"ms"`
+	// Filled in by the monitor.
+	Since int64     `json:"since"`
+	Day   float64   `json:"day"`   // percent up over 24 hours, -1 unknown
+	Month float64   `json:"month"` // percent up over 30 days, -1 unknown
+	Bars  []float64 `json:"bars"`  // half hours, oldest first, -1 unknown
 }
 
 func checkClient(insecure bool) *http.Client {
@@ -74,29 +77,4 @@ func checkAll(ctx context.Context, services []Service) []Status {
 	}
 	wg.Wait()
 	return out
-}
-
-// statusHandler caches results briefly so many open tabs do not multiply checks.
-func statusHandler(configPath string) http.HandlerFunc {
-	var mu sync.Mutex
-	var at time.Time
-	var last []Status
-	return func(w http.ResponseWriter, r *http.Request) {
-		cfg, err := loadConfig(configPath)
-		if err != nil {
-			log.Print(err)
-			http.Error(w, "config error", http.StatusInternalServerError)
-			return
-		}
-		mu.Lock()
-		if time.Since(at) > 20*time.Second {
-			// Not the request's context: a closed tab must not cache everything as down.
-			last, at = checkAll(context.Background(), cfg.Services), time.Now()
-		}
-		result := last
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(result)
-	}
 }

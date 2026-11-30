@@ -12,6 +12,9 @@
     for (const card of document.querySelectorAll('a.card[data-name]')) {
       out.push({ kind: card.dataset.up === 'false' ? 'Offline' : 'Open', label: card.dataset.name, icon: card.querySelector('.logo img')?.src, run: () => location.assign(card.href) });
     }
+    for (const card of document.querySelectorAll('.card[data-name]')) {
+      out.push({ kind: 'Manage', label: `${card.dataset.name} details`, icon: card.querySelector('.logo img')?.src, run: () => Home.details(card.dataset.name) });
+    }
     for (const book of books) {
       const spine = [...document.querySelectorAll('a.spine')].find(a => a.getAttribute('aria-label').startsWith(`${book.title}, `));
       if (spine) out.push({ kind: 'Book', label: book.title, extra: book.author, icon: `/covers/${encodeURIComponent(book.id)}`, run: () => location.assign(spine.href) });

@@ -34,11 +34,15 @@ func plain(f func(context.Context) ([]Stat, error)) func(context.Context) (any, 
 }
 
 // widgets lists what this config can show, in page order.
-func widgets(c Config) []widget {
+func widgets(c Config, m *Monitor) []widget {
 	var list []widget
+	if c.Docker.Read != "" {
+		list = append(list, widget{"setup", "Setup check", "setup", 60, "", setupCheck(c)})
+	}
 	if a := c.Widgets.Audiobookshelf; a.set() {
 		list = append(list, widget{"audiobookshelf", "Listening room", "listening", 60, iconURL("audiobookshelf"), listening(a)})
 	}
+	list = append(list, widget{"activity", "Activity", "activity", 30, "", func(context.Context) (any, error) { return m.events(), nil }})
 	list = append(list, widget{"system", "Server room", "server", 5, "", vitals(c.Disks)})
 	if c.Docker.Read != "" {
 		list = append(list, widget{"memory", "Memory map", "memory", 20, "", containerMemory(c.Docker.Read)})
@@ -54,7 +58,7 @@ func widgets(c Config) []widget {
 
 // widgetHandler serves one widget's numbers. The browser only asks for widgets
 // that are switched on.
-func widgetHandler(configPath string) http.HandlerFunc {
+func widgetHandler(configPath string, m *Monitor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := loadConfig(configPath)
 		if err != nil {
@@ -62,7 +66,7 @@ func widgetHandler(configPath string) http.HandlerFunc {
 			http.Error(w, "config error", http.StatusInternalServerError)
 			return
 		}
-		for _, wd := range widgets(cfg) {
+		for _, wd := range widgets(cfg, m) {
 			if wd.ID != r.PathValue("id") {
 				continue
 			}

@@ -29,6 +29,8 @@ Home.bytes = n => {
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
   return `${i ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 };
+// How long something lasted: seconds matter for a short outage.
+Home.span = seconds => seconds < 60 ? `${Math.max(0, Math.round(seconds))}s` : Home.hours(seconds);
 // A small stable number from a string, for procedural looks.
 Home.hash = text => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261);
 Home.emit = (name, detail) => document.dispatchEvent(new CustomEvent(`home:${name}`, { detail }));
@@ -89,7 +91,9 @@ async function checkStatus() {
       const card = document.querySelector(`.card[data-name="${CSS.escape(s.name)}"]`);
       if (!card) continue;
       card.dataset.up = s.up;
-      card.querySelector('.ping').textContent = s.up ? `${s.ms} ms` : 'offline';
+      card.querySelector('.ping').textContent = s.up ? `${s.ms} ms` : `down ${Home.span(Date.now() / 1000 - s.since)}`;
+      card.querySelector('.strip')?.remove();
+      card.append(Home.strip(s.bars));
     }
     const up = list.filter(s => s.up).length;
     const summary = document.getElementById('summary');

@@ -5,6 +5,7 @@
 <title>{{.Title}}</title>
 <script src="{{asset "listening.js"}}" defer></script>
 <script src="{{asset "server.js"}}" defer></script>
+<script src="{{asset "manage.js"}}" defer></script>
 <script src="{{asset "scene.js"}}" defer></script>
 <script src="{{asset "palette.js"}}" defer></script>
 </head>
@@ -42,8 +43,8 @@
     <h2><svg class="icon" aria-hidden="true"><use href="#i-{{$group.Icon}}"/></svg>{{$group.Name}}</h2>
     <ul class="grid">
     {{range $group.Links}}
-      <li>{{if .URL}}<a class="card panel" href="{{.URL}}" data-name="{{.Name}}" data-app="{{.App}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><span class="status"><span class="ping"></span></span><svg class="icon go" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      {{else}}<div class="card panel" data-name="{{.Name}}" data-app="{{.App}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span><span class="status"><span class="ping"></span></span></div>{{end}}</li>
+      <li class="slot">{{if .URL}}<a class="card panel" href="{{.URL}}" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><span class="status"><span class="ping"></span></span></a>
+      {{else}}<div class="card panel" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span><span class="status"><span class="ping"></span></span></div>{{end}}<button type="button" class="more" data-for="{{.Name}}" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button></li>
     {{end}}
     </ul>
   </section>
@@ -52,8 +53,8 @@
   {{end}}
   <div class="widgets">
   {{range $i, $w := .Widgets}}
-    <section class="widget panel rise" style="--i: {{$i}}" data-widget="{{$w.ID}}" data-kind="{{$w.Kind}}" data-every="{{$w.Every}}" aria-label="{{$w.Name}}">
-      <label>{{if $w.Icon}}<img src="{{$w.Icon}}" alt="" width="24" height="24">{{else}}<svg class="icon" aria-hidden="true"><use href="#i-{{if eq $w.Kind "memory"}}box{{else}}server{{end}}"/></svg>{{end}}<span>{{$w.Name}}</span><input class="switch" type="checkbox" role="switch" checked></label>
+    <section class="widget panel rise{{if eq $w.Kind "setup"}} quiet{{end}}" style="--i: {{$i}}" data-widget="{{$w.ID}}" data-kind="{{$w.Kind}}" data-every="{{$w.Every}}" aria-label="{{$w.Name}}">
+      <label>{{if $w.Icon}}<img src="{{$w.Icon}}" alt="" width="24" height="24">{{else}}<svg class="icon" aria-hidden="true"><use href="#i-{{if eq $w.Kind "memory"}}box{{else if eq $w.Kind "setup"}}wrench{{else if eq $w.Kind "activity"}}pulse{{else}}server{{end}}"/></svg>{{end}}<span>{{$w.Name}}</span><input class="switch" type="checkbox" role="switch" checked></label>
       <div class="body"><div class="skeleton"></div></div>
     </section>
   {{end}}
@@ -61,6 +62,7 @@
   {{if .Controls}}<div class="foot"><a class="btn" href="/containers"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Manage containers</a></div>{{end}}
 </main>
 </div>
+<dialog class="drawer" id="drawer" aria-label="Service details" data-controls="{{.Controls}}" data-docker="{{.Docker}}"><div class="content"></div></dialog>
 <dialog class="palette" id="palette" aria-label="Command palette">
   <input type="text" role="combobox" aria-expanded="true" aria-controls="commands" aria-label="Search services, books and settings" placeholder="Open a service, find a book, change the theme" autocomplete="off" spellcheck="false">
   <ul id="commands" role="listbox" aria-label="Results"></ul>
