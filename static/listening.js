@@ -10,6 +10,7 @@
   };
   const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+  Home.bookLink = link;
   const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
   // The most saturated-weighted average colour of a cover, to tint the room.
@@ -39,6 +40,21 @@
     return image;
   };
 
+  const icon = name => svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: `#i-${name}` }));
+
+  // Plays in the dashboard, with the Audiobookshelf page as a quiet second choice.
+  function playButton(book, href) {
+    const label = book.progress ? 'Resume' : 'Listen', problem = el('p', { class: 'problem', role: 'alert' });
+    const button = el('button', { type: 'button', class: 'btn play' }, icon('play'), label);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      problem.textContent = '';
+      try { await Home.play(book); } catch (error) { problem.textContent = error.message; }
+      button.disabled = false;
+    });
+    return el('div', { class: 'cta' }, button, href && el('a', { class: 'quiet', href }, 'Open in Audiobookshelf'), problem);
+  }
+
   function nowPlaying(data) {
     const started = data.books.filter(b => b.played && !b.finished && b.progress > 0).sort((a, b) => b.played - a.played);
     const book = started[0] || data.books[0];
@@ -61,7 +77,7 @@
         el('p', { class: 'by' }, [book.author, book.narrator && `read by ${book.narrator.split(',')[0]}`].filter(Boolean).join(' · ')),
         bar,
         el('p', { class: 'timing' }, el('b', {}, `${percent}%`), ` · ${hours(left)} left${sittings ? ` · about ${plural(sittings, 'more day')} at your pace` : ''}`),
-        href && el('a', { class: 'btn play', href }, svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: '#i-play' })), book.progress ? 'Resume' : 'Listen')));
+        data.player ? playButton(book, href) : href && el('a', { class: 'btn play', href }, icon('play'), book.progress ? 'Resume' : 'Listen')));
     tint(book.id, stage, '--amb');
     return stage;
   }
@@ -75,25 +91,29 @@
       const seed = hash(book.id), href = link(book.id);
       const state = book.finished ? 'finished' : book.progress ? `${Math.round(book.progress * 100)}% listened` : 'not started';
       const label = `${book.title}, ${book.author}, ${hours(book.duration)}, ${state}`;
+      const tag = data.player ? 'button' : href ? 'a' : 'span';
+      const open = data.player ? { type: 'button' } : { href, tabindex: href ? undefined : 0 };
       if (faceOut) {
-        const volume = el(href ? 'a' : 'span', { class: 'spine volume', href, tabindex: href ? undefined : 0, 'aria-label': label },
+        const volume = el(tag, { class: 'spine volume', ...open, 'aria-label': data.player ? `Play ${label}` : label },
           el('span', { class: 'solid', 'aria-hidden': 'true' }, art(book, 'front'),
             !book.finished && book.progress > 0 && el('span', { class: 'ribbon', style: `height:${22 + book.progress * 70}px` }),
             book.finished && el('span', { class: 'done' }, '★')),
-          el('span', { class: 'plate', 'aria-hidden': 'true' }, el('b', {}, book.title), el('small', {}, `${hours(book.duration)} · ${state}`)));
+          el('span', { class: 'plate', 'aria-hidden': 'true' }, el('b', {}, book.title), el('small', {}, `${hours(book.duration)} · ${state}${data.player ? ' · click to play' : ''}`)));
         tint(book.id, volume, '--cloth');
+        if (data.player) volume.addEventListener('click', event => (event.shiftKey || event.metaKey || event.ctrlKey) && href ? window.open(href, '_blank', 'noopener') : Home.play(book).catch(error => alert(error.message)));
         row.append(volume);
         continue;
       }
-      const spine = el(href ? 'a' : 'span', { class: `spine style${seed % 3}`, href, tabindex: href ? undefined : 0, 'aria-label': label },
+      const spine = el(tag, { class: `spine style${seed % 3}`, ...open, 'aria-label': data.player ? `Play ${label}` : label },
         el('span', { class: 'title', 'aria-hidden': 'true' }, book.title),
         book.finished && el('span', { class: 'done', 'aria-hidden': 'true' }, '★'),
         !book.finished && book.progress > 0 && el('span', { class: 'ribbon', 'aria-hidden': 'true', style: `height:${18 + book.progress * 60}px` }),
-        el('span', { class: 'peek', 'aria-hidden': 'true' }, art(book, 'face'), el('b', {}, book.title), el('small', {}, `${hours(book.duration)} · ${state}`)));
+        el('span', { class: 'peek', 'aria-hidden': 'true' }, art(book, 'face'), el('b', {}, book.title), el('small', {}, `${hours(book.duration)} · ${state}${data.player ? ' · click to play' : ''}`)));
       spine.style.width = `${Math.round(Math.min(76, 34 + book.duration / 3600 * 2.2))}px`;
       spine.style.height = `${150 + seed % 44}px`;
       spine.style.setProperty('--cloth', `hsl(${seed % 360} 42% 34%)`);
       tint(book.id, spine, '--cloth');
+      if (data.player) spine.addEventListener('click', event => (event.shiftKey || event.metaKey || event.ctrlKey) && href ? window.open(href, '_blank', 'noopener') : Home.play(book).catch(error => alert(error.message)));
       row.append(spine);
     }
     return el('section', { class: `pane wide${faceOut ? ' faced' : ''}` },
@@ -194,6 +214,11 @@
     show();
     return card;
   }
+
+  // The record spins while the dock plays.
+  Home.on('playing', ({ playing }) => {
+    for (const stage of document.querySelectorAll('.stage')) stage.classList.toggle('live', playing);
+  });
 
   Home.render.listening = (body, data, memory) => {
     body.replaceChildren(el('div', { class: 'room' },

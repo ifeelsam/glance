@@ -4,8 +4,8 @@
   const dialog = document.getElementById('palette');
   if (!dialog) return;
   const input = dialog.querySelector('input'), list = dialog.querySelector('[role="listbox"]');
-  let books = [], shown = [], at = 0;
-  Home.on('listening', data => { books = data?.books || []; });
+  let books = [], canPlay = false, shown = [], at = 0;
+  Home.on('listening', data => { books = data?.books || []; canPlay = !!data?.player; });
 
   function commands() {
     const out = [];
@@ -16,8 +16,9 @@
       out.push({ kind: 'Manage', label: `${card.dataset.name} details`, icon: card.querySelector('.logo img')?.src, run: () => Home.details(card.dataset.name) });
     }
     for (const book of books) {
-      const spine = [...document.querySelectorAll('a.spine')].find(a => a.getAttribute('aria-label').startsWith(`${book.title}, `));
-      if (spine) out.push({ kind: 'Book', label: book.title, extra: book.author, icon: `/covers/${encodeURIComponent(book.id)}`, run: () => location.assign(spine.href) });
+      const href = Home.bookLink?.(book.id);
+      if (canPlay) out.push({ kind: 'Play', label: book.title, extra: book.author, icon: `/covers/${encodeURIComponent(book.id)}`, run: () => Home.play(book).catch(error => alert(error.message)) });
+      else if (href) out.push({ kind: 'Book', label: book.title, extra: book.author, icon: `/covers/${encodeURIComponent(book.id)}`, run: () => location.assign(href) });
     }
     for (const theme of Home.themes) out.push({ kind: 'Theme', label: `${theme[0].toUpperCase()}${theme.slice(1)} theme`, run: () => Home.setTheme(theme) });
     for (const mode of ['auto', 'local', 'public']) out.push({ kind: 'Links', label: `Use ${mode} links`, run: () => location.assign(`/?net=${mode}`) });

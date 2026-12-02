@@ -46,6 +46,7 @@ type Listening struct {
 	Duration float64            `json:"duration"`
 	Size     float64            `json:"size"`
 	Year     *Year              `json:"year,omitempty"`
+	Player   bool               `json:"player"` // the dashboard may play books
 }
 
 // listening gathers what the listening room draws, for the key's own user.
@@ -54,7 +55,7 @@ func listening(a API) func(context.Context) (any, error) {
 		get := func(path string, v any) error {
 			return a.get(ctx, path, "Authorization", "Bearer "+a.Key, v)
 		}
-		out := Listening{Books: []Book{}, Days: map[string]float64{}}
+		out := Listening{Books: []Book{}, Days: map[string]float64{}, Player: a.Player}
 
 		var stats struct {
 			TotalTime float64            `json:"totalTime"`

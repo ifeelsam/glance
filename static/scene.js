@@ -7,7 +7,7 @@
   if (!stage) return;
   const scroller = stage.querySelector('.street'), tip = stage.querySelector('.tip');
   const HEIGHT = 380, GROUND = 322;
-  const state = { cpu: 0, rx: 0, tx: 0, playing: false };
+  const state = { cpu: 0, rx: 0, tx: 0, playing: false, recent: false, dock: false };
 
   // The page's service cards are the source of truth.
   const services = [...document.querySelectorAll('.card[data-name]')].map(card => ({
@@ -204,11 +204,14 @@
 
   Home.on('status', refresh);
   Home.on('server', v => { state.cpu = v?.cpu || 0; state.rx = v?.rx || 0; state.tx = v?.tx || 0; refresh(); });
+  // Music rises while a book plays here or progress was saved in the last minutes.
+  const sounding = () => state.dock || state.recent;
   Home.on('listening', data => {
-    // "Playing" means progress was saved within the last few minutes.
-    state.playing = !!data?.books.some(b => b.played && Date.now() - b.played < 5 * 60000);
+    state.recent = !!data?.books.some(b => b.played && Date.now() - b.played < 5 * 60000);
+    state.playing = sounding();
     refresh();
   });
+  Home.on('playing', ({ playing }) => { state.dock = playing; state.playing = sounding(); refresh(); });
   let seen = 0, pending;
   new ResizeObserver(() => {
     if (Math.abs(scroller.clientWidth - seen) < 2) return;

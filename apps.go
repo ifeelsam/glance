@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,9 @@ import (
 type API struct {
 	URL string `json:"url"`
 	Key string `json:"key"`
+	// Player lets the dashboard play books and save listening progress. Only
+	// Audiobookshelf uses it.
+	Player bool `json:"player"`
 }
 
 func (a API) set() bool { return a.URL != "" && a.Key != "" }
@@ -42,6 +46,34 @@ func (a API) get(ctx context.Context, path, header, value string, v any) error {
 		return fmt.Errorf("GET %s: %s", path, res.Status)
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(v)
+}
+
+// send makes a request with a JSON body and, if out is not nil, decodes the reply.
+// Audiobookshelf-style bearer authentication.
+func (a API) send(ctx context.Context, method, path string, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(a.URL, "/")+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.Key)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := apiClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s %s: %s", method, path, res.Status)
+	}
+	if out == nil {
+		io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(out)
 }
 
 // countText adds thousands separators.
