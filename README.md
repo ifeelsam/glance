@@ -8,18 +8,61 @@
 One page for self-hosted services: links that switch between local and public
 URLs per visitor, live widgets, and container start/stop.
 
-## Configure
+## Install
 
-    cp config.example.json config.json
+Works on any Linux server with systemd (Debian, Ubuntu, Fedora, Arch, Raspberry
+Pi OS and so on), on x86_64 and arm64. You need `curl`, `tar` and `sudo`.
 
-Set your LAN IP, ports and public hostnames. An empty `public` means local only.
-An empty `local` always uses the public URL. Edits apply on page refresh.
+    curl -fsSL https://github.com/ifeelsam/glance/releases/latest/download/install.sh | sudo sh
 
-## Run
+It downloads the release for your CPU, checks its checksum, installs the program
+and a systemd service, writes a starter config and starts it. Then open
+`http://<server-ip>:7070` from another device on your network.
 
-    go run . -config config.json      # http://localhost:7070
+The installer does not open ports, create accounts besides a system group, or
+send anything anywhere. Read it first if you like:
+`curl -fsSL https://github.com/ifeelsam/glance/releases/latest/download/install.sh | less`.
 
-Needs Go 1.25 or newer. The server widget reads `/proc`, so it works on Linux only.
+### Set it up
+
+Edit the config and list your services. Changes show on page refresh.
+
+    sudo nano /etc/homelab-screen/config.json
+
+Set your LAN address, ports and public hostnames (see `config.example.json` in
+`/usr/local/share/homelab-screen` for every option). An empty `public` means
+local only, an empty `local` always uses the public URL. Other settings need a
+restart: `sudo systemctl restart homelab-screen`.
+
+Check on it with `systemctl status homelab-screen` and `journalctl -u homelab-screen -f`.
+
+### Upgrade
+
+Run the install command again. Your config and history stay. To pick a version:
+
+    curl -fsSL https://github.com/ifeelsam/glance/releases/latest/download/install.sh | sudo sh -s -- --version v1.0.0
+
+### Uninstall
+
+    curl -fsSL https://github.com/ifeelsam/glance/releases/latest/download/install.sh | sudo sh -s -- uninstall
+
+This stops and removes the service and program but keeps your config and uptime
+history, in case you come back. To erase those too, add `--purge`. It also works
+without the internet: `sudo sh /usr/local/share/homelab-screen/install.sh uninstall --purge`.
+
+If you started the Docker proxies below, remove them with
+`docker compose -f docker-proxy.yml down`.
+
+### Manual install
+
+If you would rather not run a script, or have no systemd: download
+`homelab-screen_linux_<amd64|arm64>.tar.gz` and `checksums.txt` from the
+[releases page](https://github.com/ifeelsam/glance/releases), check with
+`sha256sum -c --ignore-missing checksums.txt`, unpack, and run
+`./homelab-screen -config config.json`. The tarball holds a ready systemd unit
+(`homelab-screen.service`) to adapt. To build from source you need Go 1.25:
+`go build -o homelab-screen .`, or `go run . -config config.json` to try it
+(the server widget reads `/proc`, so it needs Linux).
 
 ## Look
 
@@ -44,7 +87,7 @@ is as seen from the server.
 
 | Widget | Shows | Needs |
 |---|---|---|
-| Listening room | Current book, shelf, calendar, streaks, weekly rhythm, year so far | Audiobookshelf `url` and `key`. Progress and history are that user's |
+| Listening room | Current book, shelf, calendar, streaks, weekly rhythm, year so far, and a player | Audiobookshelf `url` and `key`. Progress and history are that user's |
 | Server room | CPU per core, memory, swap, disks, network, temperature | Nothing. Linux only. Add mounts to `disks` |
 | Memory map | RAM of every running container | `docker.read` and the read proxy below |
 | Immich | Photos, videos, storage | API key of an admin, with `server.statistics` |
@@ -56,6 +99,24 @@ Self-signed certificates are accepted for private IP addresses only.
 
 Anyone who can open the dashboard sees widget data, book covers, outage history,
 container names and ports. Keys never reach the browser.
+
+## Listening and playing books
+
+Add `"player": true` to the Audiobookshelf widget and the dashboard plays books
+itself: Resume, a click on the shelf, or the palette. A dock at the bottom has
+play and pause, 30 second skips, chapters, speed, a sleep timer (15, 30 or 60
+minutes, or the end of the chapter) and lock-screen controls. Audio streams
+through this server, so the key stays private.
+
+Progress is saved to Audiobookshelf every 15 seconds and on pause, as its own
+"Homelab Screen" device, so you can carry on in the Audiobookshelf app. Know that:
+
+- Playing writes to the key's listening history. That is why it is off by default.
+- Anyone who can open the dashboard can start books and change that progress.
+  Keep the public address behind a login, such as Cloudflare Access.
+- It plays files directly. A book the browser cannot decode (some codecs, or one
+  needing conversion) says so and offers the Audiobookshelf page instead.
+- Streaming over the internet uses your upload bandwidth.
 
 ## Watching and alerts
 
@@ -111,23 +172,6 @@ Know the limits:
   and can read container details, environment variables included.
 - Stopping one container of a multi-container app (Immich) stops only that one.
   Leave Nextcloud AIO to its own admin panel.
-
-## Install on the server (x86_64)
-
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o homelab-screen .
-    scp homelab-screen config.json homelab-screen.service docker-proxy.yml user@server:
-
-Then on the server. The config holds keys, so only root and the service read it:
-
-    sudo groupadd --system homelab-screen
-    sudo install -m755 homelab-screen /usr/local/bin/
-    sudo install -d /etc/homelab-screen
-    sudo install -m640 -g homelab-screen config.json /etc/homelab-screen/config.json
-    sudo install -m644 homelab-screen.service /etc/systemd/system/
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now homelab-screen
-
-Delete the copy of `config.json` left in your home directory.
 
 ## Cloudflare Tunnel
 
