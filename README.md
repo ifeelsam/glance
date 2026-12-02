@@ -190,6 +190,10 @@ Know the limits:
   every 5 minutes.
 - Wrong guess (VPN and such): use the Auto / Local / Public switch.
 
+## License
+
+MIT, see `LICENSE`. Bundled logos and fonts keep their own licenses (see Credits).
+
 ## Credits
 
 Service logos come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons)
