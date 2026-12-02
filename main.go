@@ -240,13 +240,21 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.Handler
 	}
 }
 
+// version is set at build time: -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 func main() {
 	addr := flag.String("addr", ":7070", "listen address")
 	configPath := flag.String("config", "config.json", "path to config file")
 	statePath := flag.String("state", "state.json", "where uptime history is kept")
 	every := flag.Duration("interval", 30*time.Second, "time between up/down checks")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	testNotify := flag.Bool("test-notify", false, "send a test alert and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("homelab-screen", version)
+		return
+	}
 
 	cfg, err := loadConfig(*configPath)
 	if err != nil {
@@ -265,6 +273,7 @@ func main() {
 	if *every < time.Second {
 		log.Fatal("-interval must be at least 1s")
 	}
+	player := newPlayer()
 	monitor := newMonitor(*statePath)
 	go monitor.run(*configPath, *every)
 	home := &atomic.Pointer[[]netip.Addr]{}
@@ -277,7 +286,8 @@ func main() {
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
 	containerRoutes(mux, *configPath)
+	playerRoutes(mux, *configPath, player)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	log.Printf("listening on %s", *addr)
+	log.Printf("homelab-screen %s listening on %s", version, *addr)
 	log.Fatal(server.ListenAndServe())
 }

@@ -1,3 +1,4 @@
 config.json
 homelab-screen
 state.json*
+dist/
