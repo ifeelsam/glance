@@ -124,6 +124,12 @@ install_it() {
 
 	if [ -z "$DESTDIR" ]; then
 		getent group "$NAME" >/dev/null 2>&1 || { say "Creating the $NAME group"; groupadd --system "$NAME"; }
+		if ! getent passwd "$NAME" >/dev/null 2>&1; then
+			say "Creating the $NAME user"
+			shell=/bin/false
+			for candidate in /usr/sbin/nologin /sbin/nologin /usr/bin/nologin; do [ -x "$candidate" ] && { shell="$candidate"; break; }; done
+			useradd --system --gid "$NAME" --no-create-home --home-dir "/var/lib/$NAME" --shell "$shell" "$NAME"
+		fi
 		if [ -n "$old" ] && have systemctl && systemctl is-active --quiet "$NAME"; then systemctl stop "$NAME"; fi
 	fi
 
@@ -161,6 +167,7 @@ CONFIG
 		systemctl daemon-reload
 		if [ "$start" -eq 1 ]; then
 			systemctl enable "$NAME" >/dev/null 2>&1
+			systemctl reset-failed "$NAME" >/dev/null 2>&1 || true # a failed earlier try would block this one
 			systemctl restart "$NAME"
 			wait_until_up || {
 				warn "the service did not answer on port 7070 within 15 seconds. Last log lines:"
@@ -224,7 +231,10 @@ uninstall_it() {
 	if [ "$purge" -eq 1 ]; then
 		say "Erasing config and uptime history"
 		rm -rf "$CONF_DIR" "$STATE_DIR" "$SHARE_DIR"
-		[ -z "$DESTDIR" ] && have groupdel && getent group "$NAME" >/dev/null 2>&1 && groupdel "$NAME" || true
+		if [ -z "$DESTDIR" ]; then
+			have userdel && getent passwd "$NAME" >/dev/null 2>&1 && userdel "$NAME" || true
+			have groupdel && getent group "$NAME" >/dev/null 2>&1 && groupdel "$NAME" || true
+		fi
 	else
 		# The installer copy stays so you can still purge later.
 		say "Kept your config (/etc/$NAME) and history (/var/lib/$NAME)"

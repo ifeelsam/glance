@@ -27,6 +27,9 @@ sh "$root/install.sh" >"$work/out.txt" 2>&1 || { cat "$work/out.txt"; bad "insta
 ok "install exits cleanly"
 expect "binary installed and executable" "[ -x $DESTDIR/usr/local/bin/homelab-screen ]"
 expect "systemd unit installed" "grep -q ExecStart $DESTDIR/etc/systemd/system/homelab-screen.service"
+# The service must run as a plain user. DynamicUser clashed with the shared group on real systems.
+refuse "the unit does not use DynamicUser" "grep -q '^DynamicUser' $DESTDIR/etc/systemd/system/homelab-screen.service"
+expect "the unit names its user and group" "grep -q '^User=homelab-screen' $DESTDIR/etc/systemd/system/homelab-screen.service && grep -q '^Group=homelab-screen' $DESTDIR/etc/systemd/system/homelab-screen.service"
 expect "installer kept for uninstall" "[ -f $DESTDIR/usr/local/share/homelab-screen/install.sh ]"
 expect "starter config is valid JSON with a service" "python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))[\"services\"]' $etc/config.json"
 expect "next steps are printed" "grep -q 'Edit /etc/homelab-screen/config.json' $work/out.txt"

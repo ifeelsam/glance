@@ -19,8 +19,8 @@ It downloads the release for your CPU, checks its checksum, installs the program
 and a systemd service, writes a starter config and starts it. Then open
 `http://<server-ip>:7070` from another device on your network.
 
-The installer does not open ports, create accounts besides a system group, or
-send anything anywhere. Read it first if you like:
+The installer does not open ports, create accounts besides a `homelab-screen`
+system user with no login, or send anything anywhere. Read it first if you like:
 `curl -fsSL https://github.com/ifeelsam/glance/releases/latest/download/install.sh | less`.
 
 ### Set it up

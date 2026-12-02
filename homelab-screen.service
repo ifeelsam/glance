@@ -7,9 +7,11 @@ Wants=network-online.target
 ExecStart=/usr/local/bin/homelab-screen -config /etc/homelab-screen/config.json -state /var/lib/homelab-screen/state.json
 # Uptime history lives here and survives restarts.
 StateDirectory=homelab-screen
-DynamicUser=yes
-# Grants read access to the config, which holds API keys.
-SupplementaryGroups=homelab-screen
+# A plain system user, created by the installer. systemd's DynamicUser would claim a
+# user and group named after this service, which clashes with the group below.
+# The group can read the config, which holds API keys.
+User=homelab-screen
+Group=homelab-screen
 ProtectSystem=strict
 ProtectHome=yes
 NoNewPrivileges=yes
