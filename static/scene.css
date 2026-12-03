@@ -1,0 +1,157 @@
+/* The hero city. Colours come from tokens, one set per time of day and theme. */
+.hero-full {
+  --sky1: #060a24; --sky2: #161c52; --sky3: #35306e; --hero-text: #f4f5ff; --hero-dim: #b3b9dc;
+  --far: #1a2150; --mid: #101640; --haze1: rgb(60 70 150 / 0); --haze2: rgb(70 80 170 / .38);
+  --face1: #1a2248; --server1: #1b2a40; --face2: #0a0e26; --side: #070a1e; --topface: #2b3470; --crown: #121838; --edge: #4a5498;
+  --lit: #ffd98a; --lit2: #7fe6ff; --unlit: #131a3c; --stars: 1; --road1: #0b0f2a; --road2: #05071a; --wet: .5;
+}
+.hero-full[data-phase="dawn"] { --sky1: #1b2a63; --sky2: #8a5f98; --sky3: #ffb290; --far: #5d4780; --mid: #392a5c; --haze2: rgb(255 170 160 / .4);
+  --face1: #3a3466; --face2: #161230; --side: #100c28; --topface: #7a5f9a; --crown: #241c44; --edge: #a07ab0; --unlit: #2b2350; --stars: .35; --road1: #1c1438; --road2: #0a0620; }
+.hero-full[data-phase="day"] { --sky1: #1b64b8; --sky2: #5eaae8; --sky3: #cdeaff; --hero-dim: #e3f1ff; --far: #7aa6d2; --mid: #4d78a8; --haze2: rgb(220 240 255 / .55);
+  --face1: #5a7fb0; --face2: #223a5c; --side: #1a2d4a; --topface: #9bbbe0; --crown: #34527a; --edge: #cfe6ff; --lit: #fff0b8; --unlit: #2e4a72; --stars: 0; --road1: #26364f; --road2: #121c2e; --wet: .3; }
+.hero-full[data-phase="dusk"] { --sky1: #22114a; --sky2: #8e3074; --sky3: #ff8c4a; --far: #6f2c66; --mid: #431c4d; --haze2: rgb(255 140 90 / .38);
+  --face1: #4a2a66; --face2: #170a2c; --side: #10061f; --topface: #9a5a8a; --crown: #2a1240; --edge: #d98aa0; --unlit: #331a48; --stars: .3; --road1: #1f1034; --road2: #0a0518; }
+[data-theme="synthwave"] .hero-full { --sky1: #0f0326; --sky2: #5a1076; --sky3: #ff4d8d; --far: #3c0e63; --mid: #260846; --haze2: rgb(255 77 141 / .4); --face1: #2a0e4e; --face2: #0e0222; --side: #08011a; --topface: #6a2a9a; --crown: #1a0634; --edge: #ff5ccd; --lit: #29e7ff; --lit2: #ff6ad5; --unlit: #240a42; --stars: .9; --road1: #1a0630; --road2: #090116; }
+[data-theme="terminal"] .hero-full { --sky1: #010402; --sky2: #02100a; --sky3: #052414; --hero-text: #c9ffd6; --hero-dim: #6fc487; --far: #04170c; --mid: #031009; --haze2: rgb(30 140 70 / .25); --face1: #04140a; --face2: #010804; --side: #010603; --topface: #0b3a1c; --crown: #03100a; --edge: #35c566; --lit: #4af67e; --lit2: #d8ff5e; --unlit: #072212; --stars: .5; --road1: #020a05; --road2: #010503; }
+[data-theme="paper"] .hero-full { --sky1: #f6efdf; --sky2: #f5e8cf; --sky3: #f1d6b2; --hero-text: #1d1a15; --hero-dim: #5d5446; --far: #e6d5b6; --mid: #d6c09c; --haze2: rgb(255 244 220 / .6); --face1: #fffdf7; --face2: #f4ead6; --side: #e4d6bb; --topface: #fffaf0; --crown: #f4ead6; --edge: #26211a; --lit: #e0762f; --lit2: #1f5f8b; --unlit: #e9dfca; --stars: 0; --road1: #e7dcc3; --road2: #f2e9d6; --wet: .25; --server1: #f1e7d2; }
+
+/* sky */
+.stars { fill: #fff; opacity: var(--stars); }
+.sun .disc { fill: #fff3c4; } .sun .halo { opacity: .9; }
+.moon .disc { fill: #f1efff; } .moon .crater { fill: #cfcbf2; opacity: .55; } .moon .halo { opacity: .6; }
+[data-theme="synthwave"] .sun .disc, [data-theme="synthwave"] .moon .disc { fill: #ffd319; } [data-theme="synthwave"] .moon .crater { display: none; }
+[data-theme="paper"] .sun .disc, [data-theme="paper"] .moon .disc { fill: #e0762f; stroke: var(--edge); stroke-width: 1.5; } [data-theme="paper"] .halo, [data-theme="paper"] .moon .crater { display: none; }
+[data-theme="terminal"] .sun, [data-theme="terminal"] .moon { display: none; } [data-theme="terminal"] .moon .disc { fill: none; stroke: var(--edge); stroke-width: 1.5; } [data-theme="terminal"] .moon .crater { display: none; }
+.cloud { fill: #fff; opacity: .1; filter: blur(5px); }
+.hero-full[data-phase="day"] .cloud { opacity: .55; }
+.hero-full[data-weather="storm"] .cloud { fill: #8590b0; opacity: .3; }
+[data-theme="terminal"] .cloud, [data-theme="paper"] .cloud { display: none; }
+.aurora { opacity: 0; filter: blur(18px); transition: opacity 2s; mix-blend-mode: screen; }
+[data-theme="aurora"] .hero-full[data-phase="night"] .aurora, [data-theme="aurora"] .hero-full[data-phase="dawn"] .aurora { opacity: .75; }
+[data-theme="aurora"] .hero-full[data-weather="storm"] .aurora { opacity: .25; }
+.meteor { stroke: #fff; stroke-width: 1.6; stroke-linecap: round; opacity: 0; }
+.flash { fill: #dbe9ff; opacity: 0; }
+
+/* parallax: layers lean a little toward the pointer */
+.par { transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
+.stars-l { transform: translate(calc(var(--px, 0) * -6px), calc(var(--py, 0) * -4px)); }
+.aurora-l { transform: translate(calc(var(--px, 0) * -10px), calc(var(--py, 0) * -6px)); }
+.orb-l { transform: translate(calc(var(--px, 0) * -14px), calc(var(--py, 0) * -9px)); }
+.clouds-l { transform: translate(calc(var(--px, 0) * -22px), calc(var(--py, 0) * -8px)); }
+.far-l { transform: translate(calc(var(--px, 0) * -26px), calc(var(--py, 0) * -6px)); }
+.mid-l { transform: translate(calc(var(--px, 0) * -42px), calc(var(--py, 0) * -9px)); }
+
+/* the city behind the street */
+.silhouette.far { fill: var(--far); } .silhouette.mid { fill: var(--mid); }
+.far-lights rect, .mid-lights rect { fill: var(--lit); opacity: .15; } .far-lights rect.on, .mid-lights rect.on { opacity: .75; }
+[data-theme="paper"] .far-lights, [data-theme="paper"] .mid-lights { display: none; }
+.blink { fill: #ff5a6a; }
+.haze-a { stop-color: var(--haze1); } .haze-b { stop-color: var(--haze2); }
+.ground { fill: var(--road2); }
+.road-a { stop-color: var(--road1); } .road-b { stop-color: var(--road2); }
+.lane { stroke: #fff; stroke-opacity: .22; stroke-dasharray: 16 14; stroke-width: 1.5; }
+.reflection { opacity: var(--wet); pointer-events: none; filter: blur(.6px); }
+
+/* a tower */
+.face-a { stop-color: color-mix(in srgb, var(--brand) 18%, var(--face1)); } .face-b { stop-color: var(--face2); }
+.server-a { stop-color: var(--server1); } .server-b { stop-color: var(--face2); }
+.wall.plane { stroke: color-mix(in srgb, var(--brand) 25%, var(--edge)); stroke-opacity: .35; stroke-width: 1; }
+.wall.side, .crown.side { fill: var(--side); }
+.wall.topface { fill: var(--topface); }
+.crown.plane { fill: var(--crown); } .crown.topface { fill: var(--topface); } .crown.side { fill: var(--side); }
+.crown.tank { fill: var(--crown); stroke: var(--edge); stroke-opacity: .4; }
+.mast { stroke: var(--edge); stroke-opacity: .7; stroke-width: 1.6; }
+.neon { fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 4px var(--brand)); opacity: .95; transition: opacity .3s, stroke-width .3s; }
+.win { fill: var(--unlit); }
+.up .win.on, .unknown .win.on { fill: var(--lit); } .up .win.on.accent { fill: var(--lit2); }
+.unknown .win.on { opacity: .35; }
+.side-windows .win.on { opacity: .6; }
+.door { fill: color-mix(in srgb, var(--brand) 85%, #fff); opacity: .9; }
+.doorglow { fill: var(--brand); opacity: .28; filter: blur(5px); }
+.down .doorglow, .down .door { opacity: .1; }
+.down .neon { stroke: #ff4d5e; filter: drop-shadow(0 0 5px #ff4d5e); animation: none; }
+.down .wall.plane { stroke: #ff4d5e; stroke-opacity: .3; }
+a.building { cursor: pointer; outline: none; }
+a.building:hover .neon { stroke-width: 2.6; filter: drop-shadow(0 0 9px var(--brand)); }
+a.building:hover .wall.plane { stroke-opacity: .8; }
+a.building:hover .win.on { filter: brightness(1.25); }
+.beacon { fill: #8a93b8; } .up .beacon, .beacon.live { fill: var(--good); filter: drop-shadow(0 0 5px var(--good)); } .down .beacon { fill: #ff4d5e; }
+
+/* the server */
+.server .core .bay { fill: #0a1220; stroke: rgb(255 255 255 / .06); }
+.server .fillbar { fill: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); transition: width .8s ease-out; }
+.server .fillbar.warm { fill: var(--warn); filter: drop-shadow(0 0 4px var(--warn)); } .server .fillbar.hot { fill: var(--bad); filter: drop-shadow(0 0 5px var(--bad)); }
+.server .wave { fill: none; stroke: var(--accent); stroke-width: 1.3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+[data-theme="paper"] .server .core .bay { fill: #e4d6bb; stroke: none; }
+
+/* holograms float above the towers, outside the reflection */
+.holos, .labels { pointer-events: none; }
+.beam-a { stop-color: var(--brand); stop-opacity: .55; } .beam-b { stop-color: var(--brand); stop-opacity: 0; }
+.holo .ring { fill: none; stroke: var(--brand); stroke-width: 1.4; opacity: .85; filter: drop-shadow(0 0 4px var(--brand)); }
+.holo .disc { fill: rgb(255 255 255 / .94); stroke: var(--brand); stroke-width: 2.5; filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--brand) 60%, transparent)); }
+.holo .initial { fill: #14182f; font: 400 24px var(--display); text-anchor: middle; }
+.holo.off .disc { fill: #d7d9e4; stroke: #ff4d5e; filter: drop-shadow(0 0 14px rgb(255 77 94 / .5)); } .holo.off image { filter: grayscale(1); opacity: .55; } .holo.off .ring { stroke: #ff4d5e; filter: drop-shadow(0 0 5px #ff4d5e); }
+.holo.off .beam { opacity: .6; }
+[data-theme="terminal"] .holo .disc { fill: #031208; stroke: var(--edge); } [data-theme="terminal"] .holo image { filter: grayscale(1) brightness(1.4) sepia(1) hue-rotate(80deg) saturate(3); }
+.storm .dark { fill: #475072; } .drop { stroke: #a9c4ff; stroke-width: 1.2; stroke-linecap: round; opacity: .7; }
+.offline { fill: #fff; font: 700 9px var(--mono); letter-spacing: .12em; text-anchor: middle; paint-order: stroke; stroke: #b3162a; stroke-width: 5px; stroke-linejoin: round; }
+.tune { fill: var(--lit); font-size: 16px; text-anchor: middle; }
+.tunes { display: none; } .playing .tunes { display: inline; }
+
+/* labels on the wet street */
+.label .name { fill: var(--hero-text); font: 560 12px var(--font); text-anchor: middle; paint-order: stroke; stroke: var(--road2); stroke-width: 3px; stroke-linejoin: round; letter-spacing: -.01em; }
+.label .ms { fill: var(--hero-dim); font: 500 9.5px var(--mono); text-anchor: middle; paint-order: stroke; stroke: var(--road2); stroke-width: 3px; }
+[data-theme="aurora"] .hero-full[data-phase="day"] .label .name, [data-theme="aurora"] .hero-full[data-phase="day"] .label .ms { fill: #fff; }
+[data-theme="paper"] .label .name { fill: #1d1a15; stroke: #f6efdf; } [data-theme="paper"] .label .ms { fill: #5d5446; stroke: #f6efdf; }
+[data-theme="paper"] .lane { stroke: #26211a; stroke-opacity: .3; }
+
+/* traffic */
+.tail-in-a { stop-color: transparent; } .tail-in-b { stop-color: var(--accent); }
+.tail-out-a { stop-color: transparent; } .tail-out-b { stop-color: var(--accent-2); }
+.car .head { filter: drop-shadow(0 0 5px currentColor); } .car.in .head { fill: #fff; color: var(--accent); } .car.out .head { fill: #fff; color: var(--accent-2); }
+
+.tip { position: absolute; z-index: 7; transform: translateX(-50%); display: grid; min-width: 9rem; padding: .55rem .85rem; text-align: center; pointer-events: none; background: var(--solid); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 40px rgb(0 0 0 / .45); font-size: .8rem; color: var(--text); }
+.tip[hidden] { display: none; }
+.tip small { color: var(--dim); }
+.hero-full.closed .street, .hero-full.closed .skyline-sky { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .intro .towers .building { animation: rise-tower .9s cubic-bezier(.2, .9, .25, 1.1) backwards; animation-delay: calc(var(--i, 0) * 70ms); transform-box: fill-box; transform-origin: 50% 100%; }
+  .intro .holo { animation: appear 1s ease-out backwards; animation-delay: calc(.5s + var(--i, 0) * 70ms); }
+  .stars circle { animation: twinkle 5s ease-in-out infinite; }
+  .meteor { animation: meteor 12s ease-in infinite 4s; }
+  .hero-full:not([data-phase="night"]) .meteor, .hero-full:not([data-phase="dawn"]) .meteor.dawn { display: none; }
+  .cloud { animation: float linear infinite alternate; }
+  .aurora .curtain { animation: sway 14s ease-in-out infinite alternate; }
+  .aurora .curtain.b { animation-duration: 19s; animation-direction: alternate-reverse; }
+  .holo .bob { animation: bob 5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.7s); }
+  .holo .ring { animation: ring 3.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.4s); transform-box: fill-box; transform-origin: center; }
+  .holo.off .beam { animation: flickerbeam 1.4s steps(1) infinite; }
+  .drop { animation: fall linear infinite; }
+  .hero-full[data-weather="storm"] .flash { animation: lightning 11s steps(1) infinite 2s; }
+  .win.flicker { animation: flicker 8s steps(1) infinite; }
+  .beacon { animation: blink 2.4s ease-in-out infinite; } .down .beacon { animation: blink .9s steps(1) infinite; }
+  .blink { animation: blink 2.8s steps(1) infinite; }
+  .car { animation: drive linear infinite; } .car.out { animation-name: drive-back; }
+  .server .wave { animation: wave 4.2s ease-out infinite; }
+  .tune { animation: tune 3.3s ease-out infinite; }
+  .sun .halo { animation: pulse 6s ease-in-out infinite; }
+}
+@keyframes rise-tower { from { transform: scaleY(0); opacity: 0; } }
+@keyframes appear { from { opacity: 0; transform: translateY(10px); } }
+@keyframes twinkle { 50% { opacity: .15; } }
+@keyframes meteor { 0%, 90% { opacity: 0; transform: translate(0, 0); } 91% { opacity: 1; } 97%, 100% { opacity: 0; transform: translate(240px, 90px); } }
+@keyframes float { from { transform: translateX(-80px); } to { transform: translateX(120px); } }
+@keyframes sway { from { transform: translate(-40px, 6px) scaleY(.92); } to { transform: translate(40px, -10px) scaleY(1.08); } }
+@keyframes bob { 50% { transform: translateY(-5px); } }
+@keyframes ring { 50% { transform: scale(1.18); opacity: .4; } }
+@keyframes flickerbeam { 30%, 36% { opacity: .1; } 60% { opacity: .55; } }
+@keyframes fall { from { transform: translateY(0); opacity: .8; } to { transform: translateY(var(--fall)); opacity: 0; } }
+@keyframes lightning { 0%, 91%, 94%, 100% { opacity: 0; } 92% { opacity: .5; } 93% { opacity: .1; } 93.5% { opacity: .38; } }
+@keyframes flicker { 40%, 46% { opacity: .3; } }
+@keyframes blink { 50% { opacity: .35; } }
+@keyframes drive { from { transform: translateX(-100px); } to { transform: translateX(var(--road)); } }
+@keyframes drive-back { from { transform: translateX(var(--road)); } to { transform: translateX(-100px); } }
+@keyframes wave { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(5); } }
+@keyframes tune { from { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(-46px); opacity: 0; } }
+@keyframes pulse { 50% { opacity: .55; } }

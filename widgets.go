@@ -42,11 +42,11 @@ func widgets(c Config, m *Monitor) []widget {
 	if a := c.Widgets.Audiobookshelf; a.set() {
 		list = append(list, widget{"audiobookshelf", "Listening room", "listening", 60, iconURL("audiobookshelf"), listening(a)})
 	}
-	list = append(list, widget{"activity", "Activity", "activity", 30, "", func(context.Context) (any, error) { return m.events(), nil }})
 	list = append(list, widget{"system", "Server room", "server", 5, "", vitals(c.Disks)})
 	if c.Docker.Read != "" {
 		list = append(list, widget{"memory", "Memory map", "memory", 20, "", containerMemory(c.Docker.Read)})
 	}
+	list = append(list, widget{"activity", "Activity", "activity", 30, "", func(context.Context) (any, error) { return m.events(), nil }})
 	if a := c.Widgets.Immich; a.set() {
 		list = append(list, widget{"immich", "Immich", "stats", 60, iconURL("immich"), plain(immich(a))})
 	}

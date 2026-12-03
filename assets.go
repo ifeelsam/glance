@@ -19,7 +19,7 @@ import (
 //go:embed *.html static
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"asset": asset}).ParseFS(files, "*.html"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"asset": asset, "dict": func(i int, w widget) map[string]any { return map[string]any{"I": i, "W": w} }}).ParseFS(files, "*.html"))
 
 // asset returns a static file's URL with a content hash, so upgrades are never
 // stuck behind a cached copy.

@@ -13,52 +13,56 @@
 <body>
 {{template "backdrop"}}
 {{template "sprite"}}
-<div class="wrap">
-<header class="top">
-  <a class="brand" href="/"><img src="{{asset "logo.svg"}}" alt="" width="42" height="42">{{.Title}}</a>
-  <div class="controls">
-    <button type="button" class="btn search" id="search" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>⌘K</kbd></button>
-    <nav class="seg" aria-label="Link type">
-      <a href="?net=auto"{{if eq .Mode "auto"}} aria-current="true"{{end}}>Auto</a>
-      <a href="?net=local"{{if eq .Mode "local"}} aria-current="true"{{end}}>Local</a>
-      <a href="?net=public"{{if eq .Mode "public"}} aria-current="true"{{end}}>Public</a>
-    </nav>
-    {{template "themes"}}
-  </div>
-</header>
-<main>
-  <div class="hero rise">
-    <div>
-      <h1 id="greeting">Welcome home</h1>
-      <p class="net{{if not .Local}} away{{end}}"><span class="pulse"></span><span>Using <b>{{if .Local}}local{{else}}public{{end}} links</b> · <span id="summary">checking {{.Count}} services</span></span></p>
+<section class="hero-full" id="scene">
+  <div class="skyline-sky"></div>
+  <div class="street"></div>
+  <div class="hero-inner">
+    <header class="top">
+      <div class="top-left">
+        <a class="brand" href="/"><img src="{{asset "logo.svg"}}" alt="" width="38" height="38">{{.Title}}</a>
+        <p class="net{{if not .Local}} away{{end}}"><span class="pulse"></span><span>Using <b>{{if .Local}}local{{else}}public{{end}} links</b> · <span id="summary">checking {{.Count}} services</span></span></p>
+      </div>
+      <div class="controls">
+        <button type="button" class="btn search" id="search" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>⌘K</kbd></button>
+        <nav class="seg" aria-label="Link type">
+          <a href="?net=auto"{{if eq .Mode "auto"}} aria-current="true"{{end}}>Auto</a>
+          <a href="?net=local"{{if eq .Mode "local"}} aria-current="true"{{end}}>Local</a>
+          <a href="?net=public"{{if eq .Mode "public"}} aria-current="true"{{end}}>Public</a>
+        </nav>
+        {{template "themes"}}
+        <label class="scene-switch">City <input class="switch" type="checkbox" role="switch" checked></label>
+      </div>
+    </header>
+    <div class="hero-copy">
+      <p class="eyebrow-line" id="clockline"></p>
+      <h1 id="greeting">Welcome <em>home</em></h1>
+      <p class="story" id="story">Checking on your {{.Count}} services.</p>
     </div>
-    <div class="clock"><time></time><span></span></div>
   </div>
-  <div class="scene" id="scene">
-    <div class="street"></div>
-    <div class="tip" hidden></div>
-    <label class="scene-switch">Skyline <input class="switch" type="checkbox" role="switch" checked></label>
-  </div>
+  <div class="tip" hidden></div>
+</section>
+<div class="wrap">
+<main>
+  <div class="launcher">
   {{range $g, $group := .Groups}}
-  <section class="group rise" style="--i: {{$g}}">
-    <h2><svg class="icon" aria-hidden="true"><use href="#i-{{$group.Icon}}"/></svg>{{$group.Name}}</h2>
-    <ul class="grid">
+  <section class="group panel rise" style="--i: {{$g}}">
+    <h2><span>{{$group.Name}}</span><small>{{len $group.Links}}</small></h2>
+    <ul class="list">
     {{range $group.Links}}
-      <li class="slot">{{if .URL}}<a class="card panel" href="{{.URL}}" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><span class="status"><span class="ping"></span></span></a>
-      {{else}}<div class="card panel" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span><span class="status"><span class="ping"></span></span></div>{{end}}<button type="button" class="more" data-for="{{.Name}}" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button></li>
+      <li class="slot">{{if .URL}}<a class="card" href="{{.URL}}" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><span class="status"><span class="ping"></span></span></a>
+      {{else}}<div class="card" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span><span class="status"><span class="ping"></span></span></div>{{end}}<button type="button" class="more" data-for="{{.Name}}" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button></li>
     {{end}}
     </ul>
   </section>
   {{else}}
   <div class="message panel"><h1>No services yet</h1><p>Add one to <code>services</code> in your config file, then reload.</p></div>
   {{end}}
+  </div>
   <div class="widgets">
-  {{range $i, $w := .Widgets}}
-    <section class="widget panel rise{{if eq $w.Kind "setup"}} quiet{{end}}" style="--i: {{$i}}" data-widget="{{$w.ID}}" data-kind="{{$w.Kind}}" data-every="{{$w.Every}}" aria-label="{{$w.Name}}">
-      <label>{{if $w.Icon}}<img src="{{$w.Icon}}" alt="" width="24" height="24">{{else}}<svg class="icon" aria-hidden="true"><use href="#i-{{if eq $w.Kind "memory"}}box{{else if eq $w.Kind "setup"}}wrench{{else if eq $w.Kind "activity"}}pulse{{else}}server{{end}}"/></svg>{{end}}<span>{{$w.Name}}</span><input class="switch" type="checkbox" role="switch" checked></label>
-      <div class="body"><div class="skeleton"></div></div>
-    </section>
-  {{end}}
+  {{range $i, $w := .Widgets}}{{if not (or (eq $w.Kind "activity") (eq $w.Kind "stats"))}}{{template "widget" (dict $i $w)}}{{end}}{{end}}
+  </div>
+  <div class="minor">
+  {{range $i, $w := .Widgets}}{{if or (eq $w.Kind "activity") (eq $w.Kind "stats")}}{{template "widget" (dict $i $w)}}{{end}}{{end}}
   </div>
   {{if .Controls}}<div class="foot"><a class="btn" href="/containers"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Manage containers</a></div>{{end}}
 </main>

@@ -16,8 +16,8 @@
   </div>
 </header>
 <main>
-  <section class="group rise">
-    <h2><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Containers · {{.Running}} of {{len .Containers}} running</h2>
+  <section class="rise">
+    <h2 class="section-title"><span>Containers</span><small>{{.Running}} of {{len .Containers}} running</small></h2>
     <ul class="grid wide">
     {{range .Containers}}
       <li class="card panel" style="--brand: {{.Brand}}">

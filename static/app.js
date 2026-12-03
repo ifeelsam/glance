@@ -38,29 +38,83 @@ Home.on = (name, fn) => document.addEventListener(`home:${name}`, event => fn(ev
 
 // ---------- Theme ----------
 Home.theme = () => store.get('theme') || 'auto';
-Home.setTheme = choice => {
-  store.set('theme', choice);
-  root.dataset.theme = choice === 'auto' ? (light.matches ? 'paper' : 'aurora') : choice;
-  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
-  for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === choice;
+// A change ripples out from the swatch you pressed, where the browser can do that.
+Home.setTheme = (choice, origin) => {
+  const apply = () => {
+    store.set('theme', choice);
+    root.dataset.theme = choice === 'auto' ? (light.matches ? 'paper' : 'aurora') : choice;
+    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+    for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === choice;
+  };
+  if (!origin || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+  const { x, y } = origin, reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(apply).ready.then(() => root.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+    { duration: 800, easing: 'cubic-bezier(.2, .8, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
 };
-for (const radio of document.querySelectorAll('input[name="theme"]')) radio.addEventListener('change', () => Home.setTheme(radio.value));
+for (const radio of document.querySelectorAll('input[name="theme"]')) {
+  radio.addEventListener('change', () => {
+    const box = radio.parentElement.getBoundingClientRect();
+    Home.setTheme(radio.value, { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+  });
+}
 light.addEventListener('change', () => Home.setTheme(Home.theme()));
 Home.setTheme(Home.theme());
 
-// ---------- Clock ----------
-const clock = document.querySelector('.clock');
-if (clock) {
-  const greeting = document.getElementById('greeting');
+// ---------- Greeting and the day in one sentence ----------
+const greeting = document.getElementById('greeting'), clockLine = document.getElementById('clockline'), story = document.getElementById('story');
+if (greeting) {
   const tick = () => {
     const now = new Date(), hour = now.getHours();
-    greeting.textContent = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    clock.querySelector('time').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    clock.querySelector('span').textContent = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+    const [lead, word] = hour < 5 ? ['Up', 'late'] : hour < 12 ? ['Good', 'morning'] : hour < 18 ? ['Good', 'afternoon'] : ['Good', 'evening'];
+    if (greeting.dataset.at !== word) { greeting.dataset.at = word; greeting.replaceChildren(`${lead} `, el('em', {}, word)); }
+    clockLine.textContent = `${now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   };
   tick();
-  setInterval(tick, 1000);
+  setInterval(tick, 15000);
 }
+
+// What matters right now, in plain words. Rebuilt only when the words change.
+const facts = {};
+let told = '';
+function tell() {
+  if (!story) return;
+  const bold = text => el('b', {}, text);
+  const out = [], key = [];
+  const list = facts.status;
+  if (list?.length) {
+    const bad = list.filter(s => !s.up);
+    const mood = facts.cpu === undefined ? '' : facts.cpu < 15 ? 'idling' : facts.cpu < 50 ? 'running comfortably' : facts.cpu < 80 ? 'busy' : 'working hard';
+    if (!bad.length) { out.push(`All ${list.length} services are up${mood ? ` and the server is ${mood}` : ''}. `); key.push('ok', list.length, mood); }
+    else if (bad.length === 1) {
+      const since = Home.span(Date.now() / 1000 - bad[0].since);
+      out.push(bold(bad[0].name), ` has been down for ${since}. The other ${list.length - 1} ${list.length === 2 ? 'is' : 'are'} fine. `);
+      key.push('down', bad[0].name, since);
+    } else {
+      // "A and B are down", then "A, B and 2 more are down".
+      out.push(bold(bad[0].name), bad.length === 2 ? ' and ' : ', ', bold(bad[1].name), bad.length > 2 ? ` and ${bad.length - 2} more` : '', ' are down. ');
+      key.push('downs', bad.map(s => s.name));
+    }
+  } else { out.push('Checking on your services. '); key.push('wait'); }
+  const book = facts.book;
+  if (book) {
+    // Drop the subtitle: "Morning Star: [Dramatized Adaptation]" is just "Morning Star".
+    const short = book.title.split(/[:\[(]/)[0].trim() || book.title;
+    const title = short.length > 36 ? `${short.slice(0, 35)}…` : short;
+    out.push(`You are ${Math.round(book.progress * 100)}% through `, bold(title), '.');
+    key.push(book.title, Math.round(book.progress * 100));
+  }
+  const next = JSON.stringify(key);
+  if (next === told) return;
+  told = next;
+  story.replaceChildren(...out);
+}
+Home.on('status', list => { facts.status = list; tell(); });
+Home.on('server', v => { facts.cpu = v ? v.cpu : undefined; tell(); });
+Home.on('listening', data => {
+  facts.book = data?.books.filter(b => b.played && !b.finished && b.progress > 0).sort((a, b) => b.played - a.played)[0];
+  tell();
+});
 
 for (const card of document.querySelectorAll('a.card')) {
   card.addEventListener('pointermove', event => {
@@ -92,8 +146,8 @@ async function checkStatus() {
       if (!card) continue;
       card.dataset.up = s.up;
       card.querySelector('.ping').textContent = s.up ? `${s.ms} ms` : `down ${Home.span(Date.now() / 1000 - s.since)}`;
-      card.querySelector('.strip')?.remove();
-      card.append(Home.strip(s.bars));
+      // The ring around the logo is the last 24 hours of uptime.
+      card.style.setProperty('--up', `${s.day < 0 ? 100 : s.day}%`);
     }
     const up = list.filter(s => s.up).length;
     const summary = document.getElementById('summary');
