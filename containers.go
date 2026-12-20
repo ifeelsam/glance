@@ -189,7 +189,7 @@ func control(cfg Config, name, action string) error {
 	return nil
 }
 
-func containerAction(w http.ResponseWriter, r *http.Request, cfg Config) {
+func containerAction(w http.ResponseWriter, r *http.Request, cfg Config, started func()) {
 	name, action := r.PathValue("name"), r.PathValue("action")
 	if !allowed(cfg, name) || (action != "start" && action != "stop" && action != "restart") {
 		http.NotFound(w, r)
@@ -206,6 +206,9 @@ func containerAction(w http.ResponseWriter, r *http.Request, cfg Config) {
 		return
 	}
 	log.Printf("%s %s by %s", action, name, r.RemoteAddr)
+	if action != "stop" {
+		started()
+	}
 	if api {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -295,12 +298,16 @@ func message(w http.ResponseWriter, status int, heading, text, back string) {
 }
 
 // containerRoutes registers the control pages. Cross-origin POSTs are refused so
-// another site cannot use the browser's saved password.
-func containerRoutes(mux *http.ServeMux, configPath string) {
+// another site cannot use the browser's saved password. started is called after a
+// container was started or restarted.
+func containerRoutes(mux *http.ServeMux, configPath string, started func()) {
 	protect := http.NewCrossOriginProtection()
+	act := protect.Handler(guard(configPath, func(w http.ResponseWriter, r *http.Request, cfg Config) {
+		containerAction(w, r, cfg, started)
+	}))
 	mux.Handle("GET /containers", guard(configPath, containersPage))
-	mux.Handle("POST /containers/{name}/{action}", protect.Handler(guard(configPath, containerAction)))
+	mux.Handle("POST /containers/{name}/{action}", act)
 	mux.Handle("GET /api/containers/{name}", guard(configPath, containerInfo))
 	mux.Handle("GET /api/containers/{name}/logs", guard(configPath, containerLogs))
-	mux.Handle("POST /api/containers/{name}/{action}", protect.Handler(guard(configPath, containerAction)))
+	mux.Handle("POST /api/containers/{name}/{action}", act)
 }

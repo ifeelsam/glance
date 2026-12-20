@@ -28,7 +28,8 @@
   const drawer = document.getElementById('drawer');
   if (!drawer) return;
   const content = drawer.querySelector('.content');
-  let password = '', follow, current = 0;
+  let password = '', follow, current = 0, redraw = null;
+  Home.onStatus = () => redraw?.();
 
   // credentials: 'omit' keeps the browser's own password prompt out of the way.
   const api = (path, options = {}) => fetch(path, {
@@ -109,6 +110,7 @@
         try {
           const res = await api(`${base}/${action}`, { method: 'POST' });
           if (!res.ok) note.textContent = await res.text();
+          else if (action !== 'stop') Home.started(name);
           await info();
           logs();
         } catch { note.textContent = 'No answer from the dashboard. Check again in a moment.'; }
@@ -141,10 +143,14 @@
     const logo = card.querySelector('.logo').cloneNode(true);
     const close = el('button', { type: 'button', class: 'close', 'aria-label': 'Close' }, Home.icon('close'));
     close.addEventListener('click', () => drawer.close());
-    const lasted = status ? Home.span(Date.now() / 1000 - status.since) : '';
-    const now = !status ? 'Not checked yet' : status.up ? `Up for ${lasted}, answers in ${status.ms} ms` : `Down for ${lasted}`;
+    const state = el('p', { class: 'note' });
+    redraw = () => {
+      const s = Home.status?.find(x => x.name === name), lasted = s ? Home.span(Date.now() / 1000 - s.since) : '';
+      state.textContent = !s ? 'Not checked yet' : s.up ? `Up for ${lasted}, answers in ${s.ms} ms` : `Down for ${lasted}`;
+    };
+    redraw();
     const link = { down: 'The public link is down.', unseen: 'The public link has never answered from this server.' }[status?.public];
-    const head = el('header', {}, logo, el('div', {}, el('h2', {}, name), el('p', { class: 'note' }, now), link && el('p', {}, link)), close);
+    const head = el('header', {}, logo, el('div', {}, el('h2', {}, name), state, link && el('p', {}, link)), close);
     const opens = el('div', { class: 'actions' }, ...['local', 'public'].map(kind => web(card.dataset[kind])
       ? el('a', { class: 'btn', href: card.dataset[kind] }, `Open ${kind} link`) : null));
     const percent = v => v < 0 ? 'unknown' : `${v >= 99.95 ? 100 : v.toFixed(1)}%`;
@@ -161,6 +167,6 @@
     } catch { history.lastChild.textContent = 'History unavailable.'; }
   };
 
-  drawer.addEventListener('close', () => { current++; clearTimeout(follow); content.replaceChildren(); });
+  drawer.addEventListener('close', () => { current++; redraw = null; clearTimeout(follow); content.replaceChildren(); });
   drawer.addEventListener('click', event => { if (event.target === drawer) drawer.close(); });
 })();

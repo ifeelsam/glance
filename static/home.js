@@ -10,26 +10,33 @@
   // Away from home a dead public link is as good as a dead app.
   const broken = s => !s.up || (!local && s.public === 'down');
 
+  let starting = null; // { name, until } while a restarted app comes back
+
   function showStatus(statuses) {
     Home.status = statuses;
+    if (starting && (Date.now() > starting.until || statuses.find(s => s.name === starting.name)?.up)) follow(null);
     const byName = new Map(statuses.map(s => [s.name, s]));
     for (const app of apps) {
       const s = byName.get(app.dataset.name), shut = app.classList.contains('shut');
       const down = !!s && !shut && broken(s);
       const note = app.querySelector('.open small');
-      if (down) { note.dataset.was ??= note.textContent; note.textContent = s.up ? 'Link down' : (age => age < 60 ? 'Just went down' : `Down ${span(age)}`)(Date.now() / 1000 - s.since); }
+      const back = down && starting?.name === app.dataset.name;
+      if (down) { note.dataset.was ??= note.textContent; note.textContent = back ? 'Starting' : s.up ? 'Link down' : (age => age < 60 ? 'Just went down' : `Down ${span(age)}`)(Date.now() / 1000 - s.since); }
       else if (note.dataset.was !== undefined) { note.textContent = note.dataset.was; delete note.dataset.was; }
-      app.classList.toggle('down', down);
+      app.classList.toggle('down', down && !back);
+      app.classList.toggle('starting', back);
       draw(app);
     }
+    Home.onStatus?.();
     if (!statuses.length) return;
 
     const shown = name => apps.some(a => a.dataset.name === name && !a.classList.contains('shut'));
     const bad = statuses.filter(s => broken(s) && shown(s.name)).map(s => s.name);
-    $('say').textContent = !bad.length ? 'Everything is up.' : `${list(bad)} ${bad.length > 1 ? 'are' : 'is'} down.`;
+    const only = bad.length === 1 && starting?.name === bad[0];
+    $('say').textContent = only ? `${bad[0]} is starting.` : !bad.length ? 'Everything is up.' : `${list(bad)} ${bad.length > 1 ? 'are' : 'is'} down.`;
 
     const fix = $('fix'), app = bad.length === 1 && apps.find(a => a.dataset.name === bad[0]);
-    fix.hidden = !app;
+    fix.hidden = !app || only;
     if (app) {
       const restart = page.controls === 'true' && !!app.dataset.container && !byName.get(bad[0]).up;
       fix.textContent = restart ? 'Restart' : 'Details';
@@ -48,12 +55,22 @@
 
   // ---------- Live tiles ----------
   const data = new Map(); // app element -> its latest widget data
+  const photos = new Map(); // app element -> today's photo, if there is one
+
+  // Tiles open with what they showed last time, so nothing pops in. Anything
+  // older than a day is left out.
+  const today = new Date().toDateString();
+  const recall = key => { try { const kept = JSON.parse(store.get(key)); return Date.now() - kept.at < 864e5 ? kept : null; } catch { return null; } };
+  const keep = (key, d) => store.set(key, d === null ? null : JSON.stringify({ at: Date.now(), day: today, d }));
+  const current = books => books.filter(b => b.played && !b.finished && b.progress > 0).sort((a, b) => b.played - a.played)[0] || books[0];
   const value = (stats, label) => stats.find(s => s.label === label)?.value;
 
   const tiles = {
     immich: stats => [value(stats, 'Photos'), 'photos', `and ${value(stats, 'Videos')} videos, ${value(stats, 'Storage used').replace('.0 ', ' ').replace('iB', 'B')}`],
     jellyfin: stats => {
       const playing = value(stats, 'Playing now'), library = `${value(stats, 'Movies')} movies and ${value(stats, 'Series')} series`;
+      const title = value(stats, 'Title');
+      if (title) return [title, '', value(stats, 'Part') || (playing === '1' ? 'Playing now' : `${playing} playing`), value(stats, 'Progress')];
       return playing !== '0' ? [`${playing} playing`, '', library] : [value(stats, 'Movies'), 'movies', `and ${value(stats, 'Series')} series`];
     },
   };
@@ -63,32 +80,97 @@
     const kind = app.dataset.live, d = data.get(app);
     if (!kind) return;
     const open = app.querySelector('.open'), words = app.querySelector('.words');
-    const key = app.classList.contains('down') || !d ? '' : JSON.stringify(d);
+    const photo = photos.get(app), off = app.classList.contains('down') || !(d || photo);
+    const key = off ? '' : JSON.stringify([d, photo]);
     if (open.dataset.key === key) return;
     open.dataset.key = key;
-    open.querySelector('.big, .book')?.remove();
+    for (const old of open.querySelectorAll('.big, .book, .photo, .open > .bar, .when')) old.remove();
     words.hidden = false;
+    app.classList.toggle('pictured', !!key && !!photo);
+    if (app.dataset.href !== undefined) open.href = app.dataset.href;
     if (!key) return;
+    if (photo) {
+      // Opens on the photo itself; the app is one step back from there.
+      app.dataset.href ??= open.href;
+      open.href = `${app.dataset.href.replace(/\/+$/, '')}/photos/${photo.id}`;
+      words.hidden = true;
+      const ago = new Date().getFullYear() - photo.year;
+      const image = el('img', { class: 'photo', src: `/photos/${photo.id}`, alt: '' });
+      image.addEventListener('error', () => { photos.delete(app); draw(app); });
+      open.prepend(image, el('span', { class: 'when' }, `${plural(ago, 'year')} ago today`));
+      return;
+    }
     if (kind === 'audiobookshelf') {
-      const b = d.books.filter(x => x.played && !x.finished && x.progress > 0).sort((x, y) => y.played - x.played)[0] || d.books[0];
+      const b = d.books[0];
       if (!b) return;
       words.hidden = true;
       open.prepend(el('span', { class: 'book' }, Home.cover(b), el('span', { class: 'facts' }, el('b', {}, b.title),
         el('span', { class: 'line' }, el('span', {}, b.author), el('span', {}, b.progress ? `${hours(b.duration - b.current)} left` : hours(b.duration))), bar(b.progress * 100))));
       return;
     }
-    const [big, unit, small] = tiles[kind](d);
-    open.prepend(el('span', { class: 'big' }, big));
+    const [big, unit, small, progress] = tiles[kind](d);
+    open.prepend(el('span', { class: `big${big.length > 12 ? ' long' : ''}` }, big));
+    if (progress !== undefined) open.append(bar(progress));
     words.querySelector('small').textContent = [unit, small].filter(Boolean).join(' ');
   }
   for (const app of apps) {
-    if (!app.dataset.live) continue;
-    poll(`/widgets/${app.dataset.live}`, app.dataset.live === 'audiobookshelf' ? 120 : 60,
-      d => { data.set(app, d); draw(app); }, () => { data.delete(app); draw(app); });
+    const kind = app.dataset.live;
+    if (!kind) continue;
+    const known = recall(`tile:${kind}`);
+    if (known) data.set(app, known.d);
+    poll(`/widgets/${kind}`, kind === 'audiobookshelf' ? 120 : 60, d => {
+      // Only the book on the tile matters here, not the whole shelf.
+      if (kind === 'audiobookshelf') d = { books: [current(d.books)].filter(Boolean) };
+      data.set(app, d);
+      keep(`tile:${kind}`, d);
+      draw(app);
+    }, answered => { if (answered) { data.delete(app); draw(app); } });
+
+    if (kind !== 'immich' || page.photos !== 'true') continue;
+    const photo = recall('tile:photo');
+    if (photo?.day === today) photos.set(app, photo.d);
+    poll('/widgets/photos', 1800, list => {
+      // A different one each time the page opens, and the same one while it is open.
+      const pick = list[Math.floor(Math.random() * list.length)];
+      if (pick) photos.set(app, pick); else photos.delete(app);
+      keep('tile:photo', pick || null);
+      draw(app);
+    });
   }
 
+  // Losing the server must not look like good news. A sign-in that ran out looks
+  // the same from here, and a reload fixes that too.
+  let heard = Date.now(), misses = 0;
+  function lost() {
+    if (++misses < 2) return; // one hiccup is nothing
+    $('say').textContent = 'Can’t reach the server.';
+    $('notes').replaceChildren(el('p', {}, `The tiles are from ${new Date(heard).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Still trying.`));
+    const fix = $('fix');
+    fix.hidden = false;
+    fix.textContent = 'Reload';
+    fix.onclick = () => location.reload();
+  }
+  let stopStatus;
+  const watchStatus = every => {
+    stopStatus?.();
+    stopStatus = poll('/status', every, s => showStatus(s), lost, () => {
+      heard = Date.now();
+      misses = 0;
+      if (starting && heard > starting.until) showStatus(Home.status);
+    });
+  };
+  function follow(name) {
+    starting = name && { name, until: Date.now() + 60000 };
+    watchStatus(name ? 2 : 30);
+  }
+  // Called by the details panel once Docker has started something.
+  Home.started = name => {
+    if (Home.status.find(s => s.name === name)?.up !== false) return;
+    follow(name);
+    showStatus(Home.status);
+  };
   showStatus(JSON.parse($('known').textContent) || []);
-  poll('/status', 30, showStatus);
+  watchStatus(30);
 
   // An open page keeps its links when you walk out of the door, so ask again
   // whenever it is looked at.
@@ -201,7 +283,10 @@
     drawServer();
     if (store.get('stats-off')) return;
     stops.push(poll('/widgets/system', panel.hidden ? 20 : 5, v => { vitals = v; drawServer(); },
-      () => { vitals = null; figures.replaceChildren(el('span', {}, 'No stats, see the log')); }));
+      answered => {
+        vitals = null;
+        figures.replaceChildren(...(answered ? ['No stats, see the log'] : ['CPU', 'Memory', 'Disk']).map(name => el('span', {}, name, answered ? '' : el('b', {}, '–'))));
+      }));
     if (!panel.hidden && page.memory === 'true') stops.push(poll('/widgets/memory', 20, m => { memory = m.filter(c => c.bytes > 0); drawServer(); }));
   }
   function toggle(open) {

@@ -6,12 +6,12 @@
 <script src="{{asset "manage.js"}}" defer></script>
 <script src="{{asset "home.js"}}" defer></script>
 </head>
-<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-controls="{{.Controls}}">
+<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-photos="{{.Photos}}" data-controls="{{.Controls}}">
 {{template "sprite"}}
 <div class="wrap">
 <header class="top">
   <div class="say">
-    <h1 id="say">{{.Title}}</h1>
+    <h1 id="say" aria-live="polite">{{.Title}}</h1>
     <button type="button" class="btn alarm" id="fix" hidden></button>
     <div id="notes"></div>
   </div>
@@ -34,7 +34,7 @@
   {{else}}
     <li class="empty"><h2>No apps yet</h2><p>Add one to <code>services</code> in your config file, then reload.</p></li>
   {{end}}
-    <li class="app server" style="--rest: {{.Rest}}"><button type="button" class="open" id="server" aria-expanded="false" aria-controls="panel"><span class="figures"></span><strong>Server</strong></button></li>
+    <li class="app server" style="--rest: {{.Rest}}"><button type="button" class="open" id="server" aria-expanded="false" aria-controls="panel"><span class="figures"><span>CPU<b>–</b></span><span>Memory<b>–</b></span><span>Disk<b>–</b></span></span><strong>Server</strong></button></li>
   </ul>
   <section class="panel" id="panel" aria-label="Server" hidden></section>
   <section class="panel" id="setup" aria-label="Setup check" hidden></section>

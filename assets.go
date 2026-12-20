@@ -45,7 +45,11 @@ func staticHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		age := "public, max-age=86400"
+		if r.URL.Query().Has("v") { // the URL changes when the file does
+			age = "public, max-age=31536000, immutable"
+		}
+		w.Header().Set("Cache-Control", age)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// An SVG opened directly must not be able to run anything.
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")

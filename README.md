@@ -68,7 +68,8 @@ If you would rather not run a script, or have no systemd: download
 
 ## The page
 
-- **The sentence** at the top says what is broken. Healthy apps show no status.
+- **The sentence** at the top says what is broken, what is starting again, and
+  when the server itself cannot be reached. Healthy apps show no status.
 - **Tiles** follow the order of your config. Audiobookshelf, Immich and Jellyfin
   get a bigger tile with live numbers once you give them a key.
 - **Home and Away** are picked for you. Click the other one to override it, and
@@ -95,9 +96,16 @@ If you would rather not run a script, or have no systemd: download
 |---|---|---|
 | Audiobookshelf | Current book and time left. Opens the listening room | `url` and `key`. Progress and history are that user's |
 | Immich | Photos, videos, storage | API key of an admin, with `server.statistics` |
-| Jellyfin | Playing now, library counts | Dashboard, API Keys |
+| Immich, `"photos": true` | A photo from this day in a past year | The key also needs `memory.read` and `asset.view` |
+| Jellyfin | How many are playing, library counts | Dashboard, API Keys |
+| Jellyfin, `"titles": true` | What is playing and how far along | Nothing more |
 | Server | CPU, memory, disks, network, temperature | Nothing. Linux only. Add mounts to `disks` |
 | Memory per container | RAM of every running container | `docker.read` and the read proxy below |
+
+`photos` and `titles` are off by default, because anyone who can open the page sees
+them. Photos are the key owner's own Immich memories: only timeline pictures, never
+archived or locked ones, and the page can fetch no others. On days without any, the
+tile shows the counts.
 
 Up/down checks run from the server against each service's local URL (public if
 there is none), cached for 20 seconds. Any answer below HTTP 500 counts as up.

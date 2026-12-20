@@ -123,10 +123,11 @@ type Monitor struct {
 	latest []Status
 	ready  chan struct{} // closed after the first round
 	once   sync.Once
+	soon   chan struct{} // asks for an early look at what is down
 }
 
 func newMonitor(path string) *Monitor {
-	m := &Monitor{path: path, ready: make(chan struct{})}
+	m := &Monitor{path: path, ready: make(chan struct{}), soon: make(chan struct{}, 1)}
 	if path != "" {
 		b, err := os.ReadFile(path)
 		if err == nil {
@@ -281,8 +282,63 @@ func (m *Monitor) run(configPath string, every time.Duration) {
 		} else {
 			m.round(context.Background(), cfg)
 		}
-		time.Sleep(every)
+		m.wait(configPath, every)
 	}
+}
+
+// wait returns when the next round is due. After a container was started, it
+// looks every two seconds for a minute and returns as soon as something that was
+// down answers, so the page does not call a running app dead. Failures here count
+// for nothing: an app that is still starting is not news.
+func (m *Monitor) wait(configPath string, every time.Duration) {
+	next := time.After(every)
+	var look <-chan time.Time
+	var until time.Time
+	for {
+		select {
+		case <-next:
+			return
+		case <-m.soon:
+			until = time.Now().Add(time.Minute)
+			look = time.After(time.Second)
+		case <-look:
+			look = nil
+			if cfg, err := loadConfig(configPath); err == nil && m.recovered(context.Background(), cfg.Services) {
+				return
+			}
+			if time.Now().Before(until) {
+				look = time.After(2 * time.Second)
+			}
+		}
+	}
+}
+
+// expect says a container was just started. It never blocks.
+func (m *Monitor) expect() {
+	select {
+	case m.soon <- struct{}{}:
+	default:
+	}
+}
+
+// recovered reports whether any service last seen down answers now.
+func (m *Monitor) recovered(ctx context.Context, services []Service) bool {
+	down := map[string]bool{}
+	for _, s := range m.last() {
+		down[s.Name] = !s.Up
+	}
+	var ask []Service
+	for _, s := range services {
+		if down[s.Name] {
+			ask = append(ask, s)
+		}
+	}
+	for _, s := range checkAll(ctx, ask) {
+		if s.Up {
+			return true
+		}
+	}
+	return false
 }
 
 // statuses waits for the first round, then returns the latest.

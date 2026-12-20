@@ -4,7 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 // fakeApp serves canned JSON by path and rejects requests without the key.
@@ -51,6 +54,73 @@ func TestJellyfin(t *testing.T) {
 		"/Sessions":     `[{"NowPlayingItem":{"Name":"x"}},{"UserName":"idle"}]`,
 	})
 	check(t, jellyfin(a), map[string]string{"Playing now": "1", "Movies": "5", "Episodes": "40"})
+}
+
+func TestJellyfinTitles(t *testing.T) {
+	a := fakeApp(t, "Authorization", `MediaBrowser Token="k"`, map[string]string{
+		"/Items/Counts": `{}`,
+		"/Sessions": `[{"NowPlayingItem":{"Name":"Paused film","RunTimeTicks":10},"PlayState":{"IsPaused":true}},
+			{"NowPlayingItem":{"Name":"Pilot","SeriesName":"A Show","IndexNumber":4,"ParentIndexNumber":2,"RunTimeTicks":200},"PlayState":{"PositionTicks":50}}]`,
+	})
+	stats, _ := jellyfin(a)(context.Background())
+	for _, s := range stats {
+		if s.Label == "Title" {
+			t.Fatal("titles are private until asked for")
+		}
+	}
+	a.Titles = true
+	check(t, jellyfin(a), map[string]string{"Playing now": "2", "Title": "A Show", "Part": "Season 2, episode 4", "Progress": "25"})
+}
+
+func TestPhotos(t *testing.T) {
+	var asked string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("x-api-key") != "k" {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/api/memories" {
+			asked = r.URL.Query().Get("for")
+			w.Write([]byte(`[{"type":"on_this_day","data":{"year":2023},"assets":[
+				{"id":"good","type":"IMAGE","visibility":"timeline"},{"id":"film","type":"VIDEO","visibility":"timeline"},
+				{"id":"secret","type":"IMAGE","visibility":"locked"},{"id":"binned","type":"IMAGE","isTrashed":true},{"id":"../x","type":"IMAGE"}]},
+				{"type":"birthday","data":{"year":2020},"assets":[{"id":"party","type":"IMAGE"}]}]`))
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write([]byte(r.URL.Path))
+	}))
+	defer s.Close()
+	a := API{URL: s.URL, Key: "k", Photos: true}
+	got, err := onThisDay(a, func() time.Time { return time.Date(2026, 12, 20, 1, 0, 0, 0, time.Local) })(context.Background())
+	if p, ok := got.([]Photo); err != nil || !ok || len(p) != 1 || p[0] != (Photo{"good", 2023}) || asked != "2026-12-20" {
+		t.Fatal(got, err, asked)
+	}
+
+	config := filepath.Join(t.TempDir(), "config.json")
+	fetch := func(photos, id string) (int, string) {
+		body := `{"title":"t","widgets":{"immich":{"url":"` + s.URL + `","key":"k","photos":` + photos + `}}}`
+		if err := os.WriteFile(config, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("GET", "/photos/"+id, nil)
+		r.SetPathValue("id", id)
+		w := httptest.NewRecorder()
+		photoHandler(config)(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, body := fetch("true", "good"); code != 200 || body != "/api/assets/good/thumbnail" {
+		t.Fatal(code, body)
+	}
+	// Nothing outside today's offer, even with a real id.
+	for _, id := range []string{"secret", "film", "party", "anything"} {
+		if code, _ := fetch("true", id); code != 404 {
+			t.Errorf("%s: %d", id, code)
+		}
+	}
+	if code, _ := fetch("false", "good"); code != 404 {
+		t.Error("photos are off by default:", code)
+	}
 }
 
 func TestText(t *testing.T) {

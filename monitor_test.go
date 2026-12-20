@@ -5,8 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -99,6 +101,38 @@ func TestPublicLink(t *testing.T) {
 	}
 	if s, _ := step(true, ""); s != "" {
 		t.Fatal("link removed from the config", s)
+	}
+}
+
+// After a restart the page should not wait for the next round, and an app that is
+// still starting must not be reported.
+func TestEarlyLook(t *testing.T) {
+	var up atomic.Bool
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !up.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer s.Close()
+	config := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(config, []byte(`{"title":"t","services":[{"name":"A","local":"`+s.URL+`"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newMonitor("")
+	m.observe([]Status{{Name: "A"}}, time.Now())
+	if m.recovered(context.Background(), []Service{{Name: "A", Local: s.URL}}) {
+		t.Fatal("still down")
+	}
+	m.expect()
+	m.expect() // must not block
+	time.AfterFunc(500*time.Millisecond, func() { up.Store(true) })
+	start := time.Now()
+	m.wait(config, time.Minute)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatal("waited for the whole round:", took)
+	}
+	if len(m.events()) != 0 {
+		t.Fatal("early looks must not record anything", m.events())
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 )
 
 type Stat struct {
@@ -53,6 +54,9 @@ func widgets(c Config, m *Monitor) []widget {
 	}
 	if a := c.Widgets.Immich; a.set() {
 		list = append(list, widget{"immich", plain(immich(a))})
+		if a.Photos {
+			list = append(list, widget{"photos", onThisDay(a, time.Now)})
+		}
 	}
 	if a := c.Widgets.Jellyfin; a.set() {
 		list = append(list, widget{"jellyfin", plain(jellyfin(a))})

@@ -28,7 +28,8 @@ func TestContainerControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	containerRoutes(mux, config)
+	started := 0
+	containerRoutes(mux, config, func() { started++ })
 
 	do := func(method, path, password string, headers map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://192.168.1.38:7070"+path, nil)
@@ -82,12 +83,15 @@ func TestContainerControls(t *testing.T) {
 	if w := do("POST", stop, ok, map[string]string{"Origin": "http://192.168.1.38:7070"}); w.Code != 303 {
 		t.Fatalf("stop: %d %s", w.Code, w.Body)
 	}
-	if len(calls) != 1 || calls[0] != "POST "+stop {
-		t.Fatalf("calls: %v", calls)
+	if len(calls) != 1 || calls[0] != "POST "+stop || started != 0 {
+		t.Fatalf("calls: %v, started %d", calls, started)
 	}
 	calls = nil
 	if w := do("POST", "/api/containers/jellyfin/restart", ok, nil); w.Code != 204 || strings.Join(calls, ",") != "POST /containers/jellyfin/stop,POST /containers/jellyfin/start" {
 		t.Fatalf("restart: %d %v", w.Code, calls)
+	}
+	if started != 1 {
+		t.Fatal("a restart must prompt an early check")
 	}
 	for path, want := range map[string]int{"/api/containers/secret/logs": 404, "/api/containers/jellyfin/logs": 200} {
 		if w := do("GET", path, ok, nil); w.Code != want {

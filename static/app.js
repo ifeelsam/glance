@@ -53,26 +53,29 @@ Home.cover = (book, cls = '') => {
 };
 
 // Fetches now and then every so many seconds, but only while the page is seen.
-// draw is called when the answer changes; returns a stop function.
-Home.poll = (path, every, draw, failed) => {
+// draw is called when the answer changes, failed with whether the server itself
+// answered (with an error). Returns a stop function.
+Home.poll = (path, every, draw, failed, answered) => {
   let timer, last = '', stopped = false, busy = false, due = 0;
   async function go() {
     clearTimeout(timer);
     if (stopped || busy || document.hidden) return;
     busy = true;
+    let wait = every; // a failure is tried again sooner
     try {
       const res = await fetch(path, { signal: AbortSignal.timeout(25000) });
       if (!res.ok) throw new Error(res.status);
       const text = await res.text();
+      answered?.();
       if (!stopped && text !== last) { last = text; draw(JSON.parse(text)); }
     } catch (error) {
       console.warn(path, error);
-      if (!stopped) { last = ''; failed?.(); }
+      if (!stopped) { last = ''; wait = Math.min(every, 10); failed?.(Number(error.message) > 0); }
     }
     busy = false;
-    due = Date.now() + every * 1000;
+    due = Date.now() + wait * 1000;
     clearTimeout(timer);
-    if (!stopped) timer = setTimeout(go, every * 1000);
+    if (!stopped) timer = setTimeout(go, wait * 1000);
   }
   const seen = () => { if (!document.hidden && Date.now() >= due) go(); else if (!document.hidden && !stopped) { clearTimeout(timer); timer = setTimeout(go, due - Date.now()); } };
   document.addEventListener('visibilitychange', seen);

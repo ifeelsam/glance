@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -195,28 +194,6 @@ func coverHandler(configPath string) http.HandlerFunc {
 			return
 		}
 		a := cfg.Widgets.Audiobookshelf
-		req, err := http.NewRequestWithContext(r.Context(), "GET", strings.TrimRight(a.URL, "/")+"/api/items/"+id+"/cover?width=400", nil)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		req.Header.Set("Authorization", "Bearer "+a.Key)
-		res, err := apiClient.Do(req)
-		if err != nil {
-			log.Printf("cover: %v", err)
-			http.Error(w, "unavailable", http.StatusBadGateway)
-			return
-		}
-		defer res.Body.Close()
-		kind := res.Header.Get("Content-Type")
-		// Raster images only: an SVG or HTML answer must not run on this origin.
-		if res.StatusCode != http.StatusOK || !strings.HasPrefix(kind, "image/") || strings.Contains(kind, "svg") {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", kind)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-		io.Copy(w, io.LimitReader(res.Body, 8<<20))
+		passImage(w, r, strings.TrimRight(a.URL, "/")+"/api/items/"+id+"/cover?width=400", "Authorization", "Bearer "+a.Key)
 	}
 }

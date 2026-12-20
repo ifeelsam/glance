@@ -262,6 +262,7 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) 
 			"Links":    list,
 			"Rest":     rest(list),
 			"Memory":   cfg.Docker.Read != "",
+			"Photos":   cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Photos,
 			"Status":   m.last(),
 			"Controls": cfg.Docker.enabled() && directLAN(r, cfg.Docker.Hosts),
 			"Docker":   cfg.Docker.enabled(),
@@ -345,8 +346,9 @@ func main() {
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
+	mux.HandleFunc("GET /photos/{id}", photoHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
-	containerRoutes(mux, *configPath)
+	containerRoutes(mux, *configPath, monitor.expect)
 	playerRoutes(mux, *configPath, player)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("homelab-screen %s listening on %s", version, *addr)

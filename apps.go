@@ -18,6 +18,10 @@ type API struct {
 	// Player lets the dashboard play books and save listening progress. Only
 	// Audiobookshelf uses it.
 	Player bool `json:"player"`
+	// Photos shows pictures from this day in past years. Only Immich uses it.
+	Photos bool `json:"photos"`
+	// Titles names what is playing. Only Jellyfin uses it.
+	Titles bool `json:"titles"`
 }
 
 func (a API) set() bool { return a.URL != "" && a.Key != "" }
@@ -123,22 +127,52 @@ func jellyfin(a API) func(context.Context) ([]Stat, error) {
 		if err := get("/Items/Counts", &count); err != nil {
 			return nil, err
 		}
-		var sessions []struct{ NowPlayingItem *struct{} }
+		var sessions []struct {
+			NowPlayingItem *struct {
+				Name, SeriesName               string
+				IndexNumber, ParentIndexNumber int
+				RunTimeTicks                   float64
+			}
+			PlayState struct {
+				PositionTicks float64
+				IsPaused      bool
+			}
+		}
 		if err := get("/Sessions", &sessions); err != nil {
 			return nil, err
 		}
-		playing := 0
-		for _, s := range sessions {
-			if s.NowPlayingItem != nil {
-				playing++
+		playing, first := 0, -1
+		for i, s := range sessions {
+			if s.NowPlayingItem == nil {
+				continue
+			}
+			playing++
+			// Something running beats something paused.
+			if first < 0 || sessions[first].PlayState.IsPaused && !s.PlayState.IsPaused {
+				first = i
 			}
 		}
-		return []Stat{
+		stats := []Stat{
 			{Label: "Playing now", Value: fmt.Sprint(playing)},
 			{Label: "Movies", Value: countText(count.MovieCount)},
 			{Label: "Series", Value: countText(count.SeriesCount)},
 			{Label: "Episodes", Value: countText(count.EpisodeCount)},
 			{Label: "Songs", Value: countText(count.SongCount)},
-		}, nil
+		}
+		if a.Titles && first >= 0 {
+			item := sessions[first].NowPlayingItem
+			title, part := item.Name, ""
+			if item.SeriesName != "" {
+				title, part = item.SeriesName, item.Name
+				if item.IndexNumber > 0 && item.ParentIndexNumber > 0 {
+					part = fmt.Sprintf("Season %d, episode %d", item.ParentIndexNumber, item.IndexNumber)
+				}
+			}
+			stats = append(stats, Stat{Label: "Title", Value: title}, Stat{Label: "Part", Value: part})
+			if item.RunTimeTicks > 0 {
+				stats = append(stats, Stat{Label: "Progress", Value: fmt.Sprintf("%.0f", min(100, 100*sessions[first].PlayState.PositionTicks/item.RunTimeTicks))})
+			}
+		}
+		return stats, nil
 	}
 }
