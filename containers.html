@@ -2,38 +2,31 @@
 <html lang="en">
 <head>
 {{template "head"}}
-<title>Containers · {{.Title}}</title>
+<title>Containers, {{.Title}}</title>
 </head>
 <body>
-{{template "backdrop"}}
 {{template "sprite"}}
 <div class="wrap">
 <header class="top">
-  <a class="brand" href="/"><img src="{{asset "logo.svg"}}" alt="" width="42" height="42">{{.Title}}</a>
-  <div class="controls">
-    <a class="btn" href="/"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Dashboard</a>
-    {{template "themes"}}
-  </div>
+  <h1>{{.Running}} of {{len .Containers}} containers running</h1>
+  <a class="btn" href="/"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>All apps</a>
 </header>
 <main>
-  <section class="rise">
-    <h2 class="section-title"><span>Containers</span><small>{{.Running}} of {{len .Containers}} running</small></h2>
-    <ul class="grid wide">
-    {{range .Containers}}
-      <li class="card panel" style="--brand: {{.Brand}}">
-        {{template "logo" .}}
-        <span class="meta"><strong>{{.Service}}</strong><span class="state {{.State}}">{{.State}}</span><small>{{.Status}}</small></span>
-        {{if eq .State "running"}}
-        <form method="post" action="/containers/{{.Name}}/stop" data-busy="Stopping" data-confirm="Stop {{.Service}}?"><button class="btn danger" aria-label="Stop {{.Service}}"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg><span>Stop</span></button></form>
-        {{else if ne .State "missing"}}
-        <form method="post" action="/containers/{{.Name}}/start" data-busy="Starting"><button class="btn" aria-label="Start {{.Service}}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>Start</span></button></form>
-        {{end}}
-      </li>
-    {{else}}
-      <li>No containers listed. Add a <code>container</code> field to a service.</li>
-    {{end}}
-    </ul>
-  </section>
+  <ul class="rows">
+  {{range .Containers}}
+    <li>
+      {{template "logo" .}}
+      <span class="words"><strong>{{.Service}}</strong><small class="{{.State}}">{{.Status}}</small></span>
+      {{if eq .State "running"}}
+      <form method="post" action="/containers/{{.Name}}/stop" data-busy="Stopping" data-confirm="Stop {{.Service}}?"><button class="btn" aria-label="Stop {{.Service}}">Stop</button></form>
+      {{else if ne .State "missing"}}
+      <form method="post" action="/containers/{{.Name}}/start" data-busy="Starting"><button class="btn solid" aria-label="Start {{.Service}}">Start</button></form>
+      {{end}}
+    </li>
+  {{else}}
+    <li>No containers listed. Add a <code>container</code> field to a service.</li>
+  {{end}}
+  </ul>
 </main>
 </div>
 </body>

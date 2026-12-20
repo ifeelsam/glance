@@ -22,42 +22,44 @@ type Point struct {
 }
 
 type widget struct {
-	ID, Name string
-	Kind     string // which browser renderer draws it
-	Every    int    // refresh interval in seconds
-	Icon     string
-	fetch    func(context.Context) (any, error)
+	ID    string
+	fetch func(context.Context) (any, error)
 }
 
 func plain(f func(context.Context) ([]Stat, error)) func(context.Context) (any, error) {
 	return func(ctx context.Context) (any, error) { return f(ctx) }
 }
 
-// widgets lists what this config can show, in page order.
+// live names the apps whose tile shows more than a link.
+func (c Config) live() map[string]bool {
+	return map[string]bool{
+		"audiobookshelf": c.Widgets.Audiobookshelf.set(),
+		"immich":         c.Widgets.Immich.set(),
+		"jellyfin":       c.Widgets.Jellyfin.set(),
+	}
+}
+
+// widgets lists the data this config can serve.
 func widgets(c Config, m *Monitor) []widget {
-	var list []widget
+	list := []widget{
+		{"system", vitals(c.Disks)},
+		{"activity", func(context.Context) (any, error) { return m.events(), nil }},
+	}
 	if c.Docker.Read != "" {
-		list = append(list, widget{"setup", "Setup check", "setup", 60, "", setupCheck(c)})
+		list = append(list, widget{"setup", setupCheck(c)}, widget{"memory", containerMemory(c.Docker.Read)})
 	}
 	if a := c.Widgets.Audiobookshelf; a.set() {
-		list = append(list, widget{"audiobookshelf", "Listening room", "listening", 60, iconURL("audiobookshelf"), listening(a)})
+		list = append(list, widget{"audiobookshelf", listening(a)})
 	}
-	list = append(list, widget{"system", "Server room", "server", 5, "", vitals(c.Disks)})
-	if c.Docker.Read != "" {
-		list = append(list, widget{"memory", "Memory map", "memory", 20, "", containerMemory(c.Docker.Read)})
-	}
-	list = append(list, widget{"activity", "Activity", "activity", 30, "", func(context.Context) (any, error) { return m.events(), nil }})
 	if a := c.Widgets.Immich; a.set() {
-		list = append(list, widget{"immich", "Immich", "stats", 60, iconURL("immich"), plain(immich(a))})
+		list = append(list, widget{"immich", plain(immich(a))})
 	}
 	if a := c.Widgets.Jellyfin; a.set() {
-		list = append(list, widget{"jellyfin", "Jellyfin", "stats", 30, iconURL("jellyfin"), plain(jellyfin(a))})
+		list = append(list, widget{"jellyfin", plain(jellyfin(a))})
 	}
 	return list
 }
 
-// widgetHandler serves one widget's numbers. The browser only asks for widgets
-// that are switched on.
 func widgetHandler(configPath string, m *Monitor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := loadConfig(configPath)

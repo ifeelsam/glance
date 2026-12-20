@@ -3,75 +3,44 @@
 <head>
 {{template "head"}}
 <title>{{.Title}}</title>
-<script src="{{asset "player.js"}}" defer></script>
-<script src="{{asset "listening.js"}}" defer></script>
-<script src="{{asset "server.js"}}" defer></script>
 <script src="{{asset "manage.js"}}" defer></script>
-<script src="{{asset "scene.js"}}" defer></script>
-<script src="{{asset "palette.js"}}" defer></script>
+<script src="{{asset "home.js"}}" defer></script>
 </head>
-<body>
-{{template "backdrop"}}
+<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-controls="{{.Controls}}">
 {{template "sprite"}}
-<section class="hero-full" id="scene">
-  <div class="skyline-sky"></div>
-  <div class="street"></div>
-  <div class="hero-inner">
-    <header class="top">
-      <div class="top-left">
-        <a class="brand" href="/"><img src="{{asset "logo.svg"}}" alt="" width="38" height="38">{{.Title}}</a>
-        <p class="net{{if not .Local}} away{{end}}"><span class="pulse"></span><span>Using <b>{{if .Local}}local{{else}}public{{end}} links</b> · <span id="summary">checking {{.Count}} services</span></span></p>
-      </div>
-      <div class="controls">
-        <button type="button" class="btn search" id="search" aria-label="Search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>⌘K</kbd></button>
-        <nav class="seg" aria-label="Link type">
-          <a href="?net=auto"{{if eq .Mode "auto"}} aria-current="true"{{end}}>Auto</a>
-          <a href="?net=local"{{if eq .Mode "local"}} aria-current="true"{{end}}>Local</a>
-          <a href="?net=public"{{if eq .Mode "public"}} aria-current="true"{{end}}>Public</a>
-        </nav>
-        {{template "themes"}}
-        <label class="scene-switch">City <input class="switch" type="checkbox" role="switch" checked></label>
-      </div>
-    </header>
-    <div class="hero-copy">
-      <p class="eyebrow-line" id="clockline"></p>
-      <h1 id="greeting">Welcome <em>home</em></h1>
-      <p class="story" id="story">Checking on your {{.Count}} services.</p>
-    </div>
-  </div>
-  <div class="tip" hidden></div>
-</section>
 <div class="wrap">
+<header class="top">
+  <div class="say">
+    <h1 id="say">{{.Title}}</h1>
+    <button type="button" class="btn alarm" id="fix" hidden></button>
+    <div id="notes"></div>
+  </div>
+  <div class="tools">
+    <label class="find"><span class="sr">Find an app</span><input type="search" id="find" placeholder="Find an app" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
+    {{/* Picking the side that was detected goes back to automatic. */}}
+    <nav class="net" aria-label="Which links to use">
+      <a href="/?net={{if .Detected}}auto{{else}}local{{end}}"{{if .Local}} aria-current="true"{{end}}>Home</a>
+      <a href="/?net={{if .Detected}}public{{else}}auto{{end}}"{{if not .Local}} aria-current="true"{{end}}>Away</a>
+    </nav>
+  </div>
+</header>
 <main>
-  <div class="launcher">
-  {{range $g, $group := .Groups}}
-  <section class="group panel rise" style="--i: {{$g}}">
-    <h2><span>{{$group.Name}}</span><small>{{len $group.Links}}</small></h2>
-    <ul class="list">
-    {{range $group.Links}}
-      <li class="slot">{{if .URL}}<a class="card" href="{{.URL}}" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>{{.Host}}</small></span><span class="status"><span class="ping"></span></span></a>
-      {{else}}<div class="card" data-name="{{.Name}}" data-app="{{.App}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}" style="--brand: {{.Brand}}">{{template "logo" .}}<span class="meta"><strong>{{.Name}}</strong><small>local only</small></span><span class="status"><span class="ping"></span></span></div>{{end}}<button type="button" class="more" data-for="{{.Name}}" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button></li>
-    {{end}}
-    </ul>
-  </section>
+  <ul class="apps">
+  {{range .Links}}
+    <li class="app{{if .Live}} live {{.Live}}{{end}}{{if not .URL}} shut{{end}}" data-name="{{.Name}}" data-app="{{.App}}" data-group="{{.Group}}" data-live="{{.Live}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}">
+      <a class="open"{{if eq .Live "audiobookshelf"}} href="/listening"{{else if .URL}} href="{{.URL}}"{{end}}>{{template "logo" .}}<span class="words"><strong>{{.Name}}</strong><small>{{if not .URL}}Only at home{{end}}</small></span></a>
+      <button type="button" class="more" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+    </li>
   {{else}}
-  <div class="message panel"><h1>No services yet</h1><p>Add one to <code>services</code> in your config file, then reload.</p></div>
+    <li class="empty"><h2>No apps yet</h2><p>Add one to <code>services</code> in your config file, then reload.</p></li>
   {{end}}
-  </div>
-  <div class="widgets">
-  {{range $i, $w := .Widgets}}{{if not (or (eq $w.Kind "activity") (eq $w.Kind "stats"))}}{{template "widget" (dict $i $w)}}{{end}}{{end}}
-  </div>
-  <div class="minor">
-  {{range $i, $w := .Widgets}}{{if or (eq $w.Kind "activity") (eq $w.Kind "stats")}}{{template "widget" (dict $i $w)}}{{end}}{{end}}
-  </div>
-  {{if .Controls}}<div class="foot"><a class="btn" href="/containers"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Manage containers</a></div>{{end}}
+    <li class="app server" style="--rest: {{.Rest}}"><button type="button" class="open" id="server" aria-expanded="false" aria-controls="panel"><span class="figures"></span><strong>Server</strong></button></li>
+  </ul>
+  <section class="panel" id="panel" aria-label="Server" hidden></section>
+  <section class="panel" id="setup" aria-label="Setup check" hidden></section>
 </main>
 </div>
-<dialog class="drawer" id="drawer" aria-label="Service details" data-controls="{{.Controls}}" data-docker="{{.Docker}}"><div class="content"></div></dialog>
-<dialog class="palette" id="palette" aria-label="Command palette">
-  <input type="text" role="combobox" aria-expanded="true" aria-controls="commands" aria-label="Search services, books and settings" placeholder="Open a service, find a book, change the theme" autocomplete="off" spellcheck="false">
-  <ul id="commands" role="listbox" aria-label="Results"></ul>
-  <p class="none" hidden>Nothing matches. Try fewer letters.</p>
-</dialog>
+<dialog class="drawer" id="drawer" aria-label="App details" data-controls="{{.Controls}}" data-docker="{{.Docker}}"><div class="content"></div></dialog>
+<script type="application/json" id="known">{{.Status}}</script>
 </body>
 </html>

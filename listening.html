@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "head"}}
+<title>Listening room, {{.Title}}</title>
+<link rel="stylesheet" href="{{asset "listening.css"}}">
+<script src="{{asset "player.js"}}" defer></script>
+<script src="{{asset "listening.js"}}" defer></script>
+</head>
+<body>
+{{template "sprite"}}
+<div class="wrap">
+<header class="top">
+  <h1>Listening room</h1>
+  <div class="links">
+    {{if .App}}<a class="btn" href="{{.App}}">Open Audiobookshelf</a>{{end}}
+    <a class="btn" href="/"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>All apps</a>
+  </div>
+</header>
+<main id="room" data-app="{{.App}}"><p class="note">Getting your books.</p></main>
+</div>
+</body>
+</html>

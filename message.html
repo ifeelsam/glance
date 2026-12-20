@@ -5,12 +5,10 @@
 <title>{{.Heading}}</title>
 </head>
 <body>
-{{template "backdrop"}}
-<main class="message panel">
-  <img src="{{asset "logo.svg"}}" alt="" width="64" height="64">
+<main class="message">
   <h1>{{.Heading}}</h1>
   <p>{{.Text}}</p>
-  <a class="btn" href="{{.Back}}">Go back</a>
+  <a class="btn solid" href="{{.Back}}">Go back</a>
 </main>
 </body>
 </html>

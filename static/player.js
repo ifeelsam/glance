@@ -1,20 +1,17 @@
 // The player dock: plays a book through the dashboard and reports progress to
-// Audiobookshelf. Starts from the listening room, the shelf or the palette.
+// Audiobookshelf. Leaving the page stops it.
 (() => {
-  const { el, svg, store } = Home;
+  const { el, store, icon } = Home;
   const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75];
   const SLEEPS = [{ label: 'Off' }, { label: '15 min', minutes: 15 }, { label: '30 min', minutes: 30 }, { label: '60 min', minutes: 60 }, { label: 'End of chapter', chapter: true }];
   const clock = seconds => {
     const s = Math.max(0, Math.floor(seconds)), h = Math.floor(s / 3600);
     return `${h ? `${h}:` : ''}${String(Math.floor(s % 3600 / 60)).padStart(h ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
   };
-  const icon = name => svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: `#i-${name}` }));
   const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
 
   let box = null;   // the open dock: { ui, audio, book, info, index, listened, ... }
   let busy = false;
-
-  Home.player = { playing: () => !!box && !box.audio.paused, id: () => box?.book.id };
 
   const position = b => b.info.tracks[b.index].offset + b.audio.currentTime;
   const chapterAt = (b, t) => b.info.chapters.findLast(c => c.start <= t + .01) || null;
@@ -47,7 +44,7 @@
     b.ui.remove();
     document.body.classList.remove('has-dock');
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
-    Home.emit('playing', { id: b.book.id, playing: false });
+    Home.onPlaying(false);
   }
 
   function load(b, index, at, play) {
@@ -101,7 +98,7 @@
         el('button', { type: 'button', class: 'btn speed', 'aria-label': 'Playback speed' }),
         el('button', { type: 'button', class: 'btn sleep', 'aria-label': 'Sleep timer' }),
         el('button', { type: 'button', class: 'btn chapters-toggle', 'aria-expanded': 'false' }, 'Chapters'),
-        button('btn close', 'Close player', '✕')),
+        button('close', 'Close player', icon('close'))),
       el('p', { class: 'problem', role: 'alert' }), chapters);
     art.addEventListener('error', () => art.remove());
     return ui;
@@ -123,8 +120,8 @@
 
     const problem = text => { $('.problem').textContent = text; };
     audio.addEventListener('error', () => problem('This browser cannot play that audio format. Open the book in Audiobookshelf instead.'));
-    audio.addEventListener('playing', () => { problem(''); Home.emit('playing', { id: book.id, playing: true }); refresh(b); });
-    audio.addEventListener('pause', () => { if (box !== b) return; Home.emit('playing', { id: book.id, playing: false }); sync(b); refresh(b); });
+    audio.addEventListener('playing', () => { problem(''); Home.onPlaying(true); refresh(b); });
+    audio.addEventListener('pause', () => { if (box !== b) return; Home.onPlaying(false); sync(b); refresh(b); });
     audio.addEventListener('timeupdate', () => refresh(b));
     audio.addEventListener('ended', () => {
       if (b.index < info.tracks.length - 1) return load(b, b.index + 1, 0, true);

@@ -63,6 +63,42 @@ type record struct {
 	Fails int     `json:"fails"`
 	Slots []tally `json:"slots"`
 	Days  []tally `json:"days"`
+
+	// The public link, for services that also have a local one. It counts as
+	// down only if it has worked before: some routers cannot reach their own
+	// public address from inside, and that is not an outage.
+	PublicSeen  bool `json:"publicSeen,omitempty"`
+	PublicDown  bool `json:"publicDown,omitempty"`
+	PublicFails int  `json:"publicFails,omitempty"`
+}
+
+// observePublic records one check of the public link and returns the state to
+// show, plus a message if it changed. While the service itself is down the link
+// says nothing new, so it is left alone.
+func (r *record) observePublic(name, got string, up bool) (state, news string) {
+	switch {
+	case got == "":
+		r.PublicSeen, r.PublicDown, r.PublicFails = false, false, 0
+		return "", ""
+	case got == "up":
+		if r.PublicDown {
+			news = fmt.Sprintf("✅ %s opens from outside again", name)
+		}
+		r.PublicSeen, r.PublicDown, r.PublicFails = true, false, 0
+	case up && r.PublicSeen:
+		r.PublicFails++
+		if r.PublicFails >= 2 && !r.PublicDown {
+			r.PublicDown = true
+			news = fmt.Sprintf("🟠 %s works at home, but its public link is down", name)
+		}
+	}
+	switch {
+	case !r.PublicSeen:
+		return "unseen", news
+	case r.PublicDown:
+		return "down", news
+	}
+	return "up", news
 }
 
 type Event struct {
@@ -147,6 +183,12 @@ func (m *Monitor) observe(results []Status, now time.Time) (news []string) {
 		}
 		r.Slots = addTally(r.Slots, t/slotSeconds, s.Up, slotCount)
 		r.Days = addTally(r.Days, t/86400, s.Up, dayCount)
+
+		public, told := r.observePublic(s.Name, s.Public, s.Up)
+		if told != "" {
+			news = append(news, told)
+		}
+		s.Public = public
 
 		s.Up, s.Since = r.Up, r.Since
 		if !s.Up {
@@ -249,6 +291,13 @@ func (m *Monitor) statuses(ctx context.Context) []Status {
 	case <-m.ready:
 	case <-ctx.Done():
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Status{}, m.latest...)
+}
+
+// last returns what is known now, without waiting for the first round.
+func (m *Monitor) last() []Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Status{}, m.latest...)

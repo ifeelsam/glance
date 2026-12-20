@@ -1,8 +1,12 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -31,18 +35,22 @@ func TestIsLocal(t *testing.T) {
 	}
 }
 
-func TestGroups(t *testing.T) {
+func TestLinks(t *testing.T) {
 	s := []Service{
-		{Name: "A", Group: "x", Local: "http://10.0.0.1:1", Public: "https://a.example.com"},
-		{Name: "B", Group: "y", Local: "http://10.0.0.1:2"},
-		{Name: "C", Group: "x", Public: "https://c.example.com"},
+		{Name: "Immich", Local: "http://10.0.0.1:1", Public: "https://a.example.com"},
+		{Name: "B", Local: "http://10.0.0.1:2"},
+		{Name: "C", Public: "https://c.example.com"},
+		{Name: "Immich"},
 	}
-	away := groups(s, false)
-	if len(away) != 2 || len(away[0].Links) != 2 || away[1].Links[0].URL != "" {
+	away := links(s, false, map[string]bool{"immich": true})
+	if len(away) != 4 || away[0].URL != "https://a.example.com" || away[1].URL != "" {
 		t.Fatalf("away: %+v", away)
 	}
-	at := groups(s, true)
-	if at[0].Links[0].Host != "10.0.0.1:1" || at[0].Links[1].URL != "https://c.example.com" {
+	if away[0].Live != "immich" || away[1].Live != "" || away[3].Live != "" {
+		t.Fatalf("live tiles: %+v", away)
+	}
+	at := links(s, true, nil)
+	if at[0].URL != "http://10.0.0.1:1" || at[2].URL != "https://c.example.com" || at[0].Live != "" {
 		t.Fatalf("home: %+v", at)
 	}
 }
@@ -75,11 +83,79 @@ func TestLookAndStatic(t *testing.T) {
 	}
 }
 
-func TestPageRenders(t *testing.T) {
+var nowhere = &atomic.Pointer[[]netip.Addr]{}
+
+func get(h http.HandlerFunc, path, peer, cookie string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", path, nil)
+	r.RemoteAddr = peer
+	if cookie != "" {
+		r.AddCookie(&http.Cookie{Name: "net", Value: cookie})
+	}
 	w := httptest.NewRecorder()
-	handler("config.example.json", &atomic.Pointer[[]netip.Addr]{})(w, httptest.NewRequest("GET", "/", nil))
+	h(w, r)
+	return w
+}
+
+func TestPages(t *testing.T) {
+	page := handler("config.example.json", nowhere, newMonitor(""))
+	const lan, out = "192.168.1.20:1", "198.51.100.1:1"
+	w := get(page, "/", lan, "")
 	body := w.Body.String()
-	if w.Code != 200 || strings.Contains(body, "ZgotmplZ") || !strings.Contains(body, "--brand: #8b6cf0") {
-		t.Fatalf("%d %s", w.Code, body)
+	if w.Code != 200 || strings.Contains(body, "ZgotmplZ") || !strings.Contains(body, `href="http://192.168.1.10:8096"`) || strings.Contains(body, "Only at home") {
+		t.Fatalf("home: %d %s", w.Code, body)
+	}
+	body = get(page, "/", out, "").Body.String()
+	if strings.Contains(body, `href="http://192.168.1.10`) || !strings.Contains(body, "Only at home") {
+		t.Fatalf("away: %s", body)
+	}
+	// Every file a page asks for must exist, or it 404s on each load.
+	for _, name := range []string{"index.html", "listening.html", "ui.html", "containers.html", "message.html", "static/app.css", "static/listening.css"} {
+		b, err := files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`asset "([^"]+)"|/static/([\w./-]+)|url\("([^"]+)"\)`).FindAllStringSubmatch(string(b), -1) {
+			if _, err := files.ReadFile("static/" + m[1] + m[2] + m[3]); err != nil {
+				t.Errorf("%s asks for a missing file: %v", name, err)
+			}
+		}
+	}
+}
+
+func TestPin(t *testing.T) {
+	page := handler("config.example.json", nowhere, newMonitor(""))
+	w := get(page, "/?net=public", "192.168.1.20:1", "")
+	if w.Code != 303 || w.Header().Get("Location") != "/" || !strings.HasPrefix(w.Header().Get("Set-Cookie"), "net=public;") {
+		t.Fatal(w.Code, w.Header())
+	}
+	if w := get(page, "/?net=auto", "192.168.1.20:1", "public"); !strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
+		t.Fatal("auto must clear the cookie", w.Header())
+	}
+	for _, c := range []struct{ peer, cookie, want string }{
+		{"192.168.1.20:1", "", "true"}, {"192.168.1.20:1", "public", "false"},
+		{"198.51.100.1:1", "", "false"}, {"198.51.100.1:1", "local", "true"}, {"198.51.100.1:1", "junk", "false"},
+	} {
+		if got := get(netHandler(nowhere), "/net", c.peer, c.cookie).Body.String(); !strings.Contains(got, c.want) {
+			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}
+
+func TestListeningPage(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.json")
+	write := func(key string) {
+		body := `{"title":"t","widgets":{"audiobookshelf":{"url":"http://x","key":"` + key + `"}},"services":[{"name":"Audiobookshelf","local":"http://10.0.0.1:1","public":"https://books.example.com"}]}`
+		if err := os.WriteFile(config, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("")
+	if w := get(listeningPage(config, nowhere), "/listening", "10.0.0.2:1", ""); w.Code != 404 {
+		t.Fatal("no key:", w.Code)
+	}
+	write("secret-key")
+	w := get(listeningPage(config, nowhere), "/listening", "198.51.100.1:1", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `href="https://books.example.com"`) || strings.Contains(w.Body.String(), "secret-key") {
+		t.Fatal(w.Code, w.Body)
 	}
 }

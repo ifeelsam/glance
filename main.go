@@ -44,15 +44,13 @@ type Config struct {
 	Notify string `json:"notify"`
 }
 
+// Link is one tile on the page.
 type Link struct {
-	Name, URL, Host          string
+	Name, URL, Group         string
 	Local, Public, Container string
+	// Live is the widget this tile shows, "" for a plain launcher tile.
+	Live string
 	look
-}
-
-type Group struct {
-	Name, Icon string
-	Links      []Link
 }
 
 // loadConfig runs on every request, so edits show on refresh without a restart.
@@ -77,27 +75,43 @@ func loadConfig(path string) (Config, error) {
 	return c, nil
 }
 
-// groups keeps config order. At home a missing local URL falls back to public;
-// away, a service with no public URL is listed without a link.
-func groups(services []Service, local bool) []Group {
-	var out []Group
-	index := map[string]int{}
+// links keeps config order. At home a missing local URL falls back to public;
+// away, a service with no public URL is listed without a link. live holds the
+// widgets that are set up.
+func links(services []Service, local bool, live map[string]bool) []Link {
+	var out []Link
 	for _, s := range services {
 		url := s.Public
 		if local && s.Local != "" {
 			url = s.Local
 		}
-		i, ok := index[s.Group]
-		if !ok {
-			i = len(out)
-			index[s.Group] = i
-			out = append(out, Group{Name: s.Group, Icon: groupIcon(s.Group)})
+		l := Link{Name: s.Name, URL: url, Group: s.Group, Local: s.Local, Public: s.Public, Container: s.Container, look: lookFor(s)}
+		if live[l.App] {
+			l.Live = l.App
+			live[l.App] = false // a second copy of an app stays a plain tile
 		}
-		_, host, _ := strings.Cut(url, "://")
-		host, _, _ = strings.Cut(host, "/")
-		out[i].Links = append(out[i].Links, Link{s.Name, url, host, s.Local, s.Public, s.Container, lookFor(s)})
+		out = append(out, l)
 	}
 	return out
+}
+
+// rest is how many of a phone's four columns are left after the last app, for
+// the server tile to fill. It needs at least two.
+func rest(list []Link) int {
+	cells := 0
+	for _, l := range list {
+		switch l.Live {
+		case "":
+			cells++
+		case "audiobookshelf": // a whole row
+		default:
+			cells += 2
+		}
+	}
+	if left := 4 - cells%4; left > 1 {
+		return left
+	}
+	return 4
 }
 
 // isLocal reports whether the visitor is on the home network.
@@ -183,60 +197,105 @@ func watchHome(home *atomic.Pointer[[]netip.Addr]) {
 	}
 }
 
-func handler(configPath string, home *atomic.Pointer[[]netip.Addr]) http.HandlerFunc {
+// where decides which links a visitor gets. mode is "local" or "public" when
+// pinned by the cookie, else "auto"; detected is what auto would pick.
+func where(r *http.Request, home *atomic.Pointer[[]netip.Addr]) (mode string, local, detected bool) {
+	if peer, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		var addrs []netip.Addr
+		if p := home.Load(); p != nil {
+			addrs = *p
+		}
+		detected = isLocal(peer.Addr(), r.Header.Get("CF-Connecting-IP"), addrs)
+	}
+	if c, err := r.Cookie("net"); err == nil && (c.Value == "local" || c.Value == "public") {
+		return c.Value, c.Value == "local", detected
+	}
+	return "auto", detected, detected
+}
+
+// pin handles ?net=local|public, which pins the choice in a cookie, and
+// ?net=auto, which clears it. It redirects so that a reload or a bookmark does
+// not pin it again.
+func pin(w http.ResponseWriter, r *http.Request) bool {
+	q := r.URL.Query().Get("net")
+	if q == "" {
+		return false
+	}
+	c := &http.Cookie{Name: "net", Value: q, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	if q != "local" && q != "public" {
+		c.Value, c.MaxAge = "", -1
+	}
+	http.SetCookie(w, c)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return true
+}
+
+// render writes a page, or an error if the config or template is broken.
+func render(w http.ResponseWriter, name string, data map[string]any, err error) {
+	var buf bytes.Buffer
+	if err == nil {
+		err = pages.ExecuteTemplate(&buf, name, data)
+	}
+	if err != nil {
+		log.Print(err)
+		http.Error(w, "config error, see server log", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	buf.WriteTo(w)
+}
+
+func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// ?net=local|public pins the choice in a cookie, ?net=auto clears it.
-		mode := ""
-		if c, err := r.Cookie("net"); err == nil {
-			mode = c.Value
-		}
-		if q := r.URL.Query().Get("net"); q != "" {
-			mode = q
-			c := &http.Cookie{Name: "net", Value: q, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}
-			if q != "local" && q != "public" {
-				c.MaxAge = -1
-			}
-			http.SetCookie(w, c)
-		}
-
-		var local bool
-		switch mode {
-		case "local":
-			local = true
-		case "public":
-			local = false
-		default:
-			mode = "auto"
-			peer, err := netip.ParseAddrPort(r.RemoteAddr)
-			var addrs []netip.Addr
-			if p := home.Load(); p != nil {
-				addrs = *p
-			}
-			local = err == nil && isLocal(peer.Addr(), r.Header.Get("CF-Connecting-IP"), addrs)
-		}
-
-		cfg, err := loadConfig(configPath)
-		var buf bytes.Buffer
-		if err == nil {
-			err = pages.ExecuteTemplate(&buf, "index.html", map[string]any{
-				"Title":    cfg.Title,
-				"Mode":     mode,
-				"Local":    local,
-				"Groups":   groups(cfg.Services, local),
-				"Widgets":  widgets(cfg, nil),
-				"Count":    len(cfg.Services),
-				"Controls": cfg.Docker.enabled() && directLAN(r, cfg.Docker.Hosts),
-				"Docker":   cfg.Docker.enabled(),
-			})
-		}
-		if err != nil {
-			log.Print(err)
-			http.Error(w, "config error, see server log", http.StatusInternalServerError)
+		if pin(w, r) {
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		mode, local, detected := where(r, home)
+		cfg, err := loadConfig(configPath)
+		list := links(cfg.Services, local, cfg.live())
+		render(w, "index.html", map[string]any{
+			"Title":    cfg.Title,
+			"Mode":     mode,
+			"Local":    local,
+			"Detected": detected,
+			"Links":    list,
+			"Rest":     rest(list),
+			"Memory":   cfg.Docker.Read != "",
+			"Status":   m.last(),
+			"Controls": cfg.Docker.enabled() && directLAN(r, cfg.Docker.Hosts),
+			"Docker":   cfg.Docker.enabled(),
+		}, err)
+	}
+}
+
+// listeningPage is the listening room, opened from the Audiobookshelf tile.
+func listeningPage(configPath string, home *atomic.Pointer[[]netip.Addr]) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, local, _ := where(r, home)
+		cfg, err := loadConfig(configPath)
+		if err == nil && !cfg.Widgets.Audiobookshelf.set() {
+			message(w, http.StatusNotFound, "The listening room is not set up", "Add the url and key of your Audiobookshelf to widgets in the config file.", "/")
+			return
+		}
+		app := ""
+		for _, l := range links(cfg.Services, local, cfg.live()) {
+			if l.Live == "audiobookshelf" {
+				app = l.URL
+			}
+		}
+		render(w, "listening.html", map[string]any{"Title": cfg.Title, "App": app}, err)
+	}
+}
+
+// netHandler tells an already open page which links it should be showing, so a
+// phone that leaves the house does not keep the LAN ones.
+func netHandler(home *atomic.Pointer[[]netip.Addr]) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, local, _ := where(r, home)
+		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		buf.WriteTo(w)
+		json.NewEncoder(w).Encode(map[string]bool{"local": local})
 	}
 }
 
@@ -280,7 +339,9 @@ func main() {
 	go watchHome(home)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", handler(*configPath, home))
+	mux.HandleFunc("GET /{$}", handler(*configPath, home, monitor))
+	mux.HandleFunc("GET /listening", listeningPage(*configPath, home))
+	mux.HandleFunc("GET /net", netHandler(home))
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))

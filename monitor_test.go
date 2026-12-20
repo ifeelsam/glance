@@ -63,6 +63,45 @@ func TestMonitor(t *testing.T) {
 	}
 }
 
+func TestPublicLink(t *testing.T) {
+	m := newMonitor("")
+	at := time.Unix(1_800_000_000, 0)
+	step := func(up bool, public string) (string, []string) {
+		at = at.Add(time.Minute)
+		news := m.observe([]Status{{Name: "A", Up: up, Public: public}}, at)
+		return m.last()[0].Public, news
+	}
+	// A router that cannot reach its own public address is not an outage.
+	for range 3 {
+		if s, n := step(true, "down"); s != "unseen" || len(n) != 0 {
+			t.Fatal(s, n)
+		}
+	}
+	if s, n := step(true, "up"); s != "up" || len(n) != 0 {
+		t.Fatal(s, n)
+	}
+	if s, n := step(true, "down"); s != "up" || len(n) != 0 {
+		t.Fatal("one failure must not count", s, n)
+	}
+	if s, n := step(true, "down"); s != "down" || len(n) != 1 || !strings.Contains(n[0], "public link is down") {
+		t.Fatal(s, n)
+	}
+	if s, n := step(true, "down"); s != "down" || len(n) != 0 {
+		t.Fatal("told twice", s, n)
+	}
+	if s, n := step(true, "up"); s != "up" || len(n) != 1 || !strings.Contains(n[0], "again") {
+		t.Fatal(s, n)
+	}
+	// While the app itself is down, its link is not news.
+	step(false, "down")
+	if s, n := step(false, "down"); s != "up" || len(n) != 1 || !strings.Contains(n[0], "A is down") {
+		t.Fatal(s, n)
+	}
+	if s, _ := step(true, ""); s != "" {
+		t.Fatal("link removed from the config", s)
+	}
+}
+
 func canceled() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -79,8 +79,15 @@ func TestStatus(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, s := range got {
-		if s.Up != want[s.Name] {
-			t.Errorf("%s up=%v", s.Name, s.Up)
+		if s.Up != want[s.Name] || s.Public != "" {
+			t.Errorf("%s up=%v public=%q", s.Name, s.Up, s.Public)
 		}
+	}
+	// A dead tunnel answers for an app that is fine.
+	got = checkAll(context.Background(), []Service{
+		{Name: "both", Local: serve(200), Public: serve(302)}, {Name: "tunnel", Local: serve(200), Public: serve(530)},
+	})
+	if !got[0].Up || got[0].Public != "up" || !got[1].Up || got[1].Public != "down" {
+		t.Fatalf("public links: %+v", got)
 	}
 }

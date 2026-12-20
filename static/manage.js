@@ -1,7 +1,6 @@
-// Running the lab: a details panel per service (uptime, history, restart, logs),
-// the activity feed and the setup check.
+// The details panel of one app: links, restart, logs, uptime and history.
 (() => {
-  const { el, svg } = Home;
+  const { el } = Home;
   const ago = at => {
     const s = Math.max(0, Date.now() / 1000 - at);
     return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 172800 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
@@ -9,49 +8,21 @@
   const web = url => /^https?:\/\//i.test(url || '') ? url : null;
 
   // One bar per half hour, oldest first. Gaps are times nothing was checked.
-  Home.strip = (bars, caption) => {
-    const strip = el('div', { class: 'strip', role: 'img', 'aria-label': 'Availability over the last 24 hours' });
+  const strip = (bars, caption) => {
+    const row = el('div', { class: 'strip', role: 'img', 'aria-label': 'Availability over the last 24 hours' });
     bars.forEach((v, i) => {
       const mark = el('i', { class: v < 0 ? 'unseen' : v === 1 ? 'ok' : v === 0 ? 'bad' : 'part' });
       if (caption) mark.addEventListener('pointerenter', () => {
         const at = new Date(Date.now() - (bars.length - 1 - i) * 1800000);
-        caption.textContent = `${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${v < 0 ? 'not checked' : `${Math.round(v * 100)}% up`}`;
+        caption.textContent = `${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${v < 0 ? 'not checked' : `${Math.round(v * 100)}% up`}`;
       });
-      strip.append(mark);
+      row.append(mark);
     });
-    return strip;
+    return row;
   };
 
-  const eventRow = (event, named) => el('li', { class: event.up ? 'came' : 'went' },
-    el('span', {}, named ? el('b', {}, event.name, ' ') : null, event.up ? `back after ${Home.span(event.after)}` : 'went down'),
+  const eventRow = event => el('li', {}, el('span', {}, event.up ? `Back after ${Home.span(event.after)}` : 'Went down'),
     el('time', { datetime: new Date(event.at * 1000).toISOString(), title: new Date(event.at * 1000).toLocaleString() }, ago(event.at)));
-
-  Home.render.activity = (body, events) => {
-    body.replaceChildren(events.length
-      ? el('ul', { class: 'events' }, ...events.slice(0, 8).map(e => eventRow(e, true)))
-      : el('p', { class: 'note' }, 'Nothing has gone down since watching began.'));
-  };
-
-  // Shown only when there is something to fix.
-  Home.render.setup = (body, setup) => {
-    const box = body.closest('.widget');
-    box.classList.toggle('quiet', !setup.mismatches.length && !setup.found.length);
-    const copy = text => {
-      const button = el('button', { type: 'button', class: 'btn' }, 'Copy config');
-      button.addEventListener('click', async () => {
-        // The clipboard needs HTTPS; over plain LAN HTTP, show the text instead.
-        try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.replaceWith(el('code', {}, text)); }
-      });
-      return button;
-    };
-    body.replaceChildren(el('ul', { class: 'fixes' },
-      ...setup.mismatches.map(m => el('li', {},
-        el('span', {}, el('b', {}, `${m.service}: wrong port?`), el('small', {}, `Config says ${m.configured}, but the container publishes ${m.suggested.join(' or ')}`)),
-        copy(m.suggested[0]))),
-      ...setup.found.map(f => el('li', {},
-        el('span', {}, el('b', {}, `${f.container} is not on the dashboard`), el('small', {}, `Running with port ${f.port} open. Add it to "services".`)),
-        copy(f.snippet)))));
-  };
 
   // ---------- Details panel ----------
   const drawer = document.getElementById('drawer');
@@ -65,8 +36,9 @@
     headers: { Authorization: `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`me:${password}`)))}` },
   });
 
-  function controls(name, container, opened) {
-    const section = el('section', {}, el('h3', {}, `Container · ${container}`));
+  // With restart set, the container is restarted as soon as the panel is unlocked.
+  function controls(name, container, opened, restart) {
+    const section = el('section', {}, el('h3', {}, `Container ${container}`));
     const say = text => section.append(el('p', { class: 'caption' }, text));
     if (!container) return null;
     if (drawer.dataset.controls !== 'true') {
@@ -82,16 +54,17 @@
     const unlock = problem => {
       clearTimeout(follow);
       const input = el('input', { type: 'password', autocomplete: 'current-password', required: '', id: 'docker-password' });
-      const form = el('form', {}, el('label', { for: 'docker-password' }, 'Control password'),
-        el('div', { class: 'row' }, input, el('button', { class: 'btn' }, 'Unlock')),
+      const form = el('form', {}, el('label', { for: 'docker-password' }, restart ? `Control password, to restart ${name}` : 'Control password'),
+        el('div', { class: 'row' }, input, el('button', { class: 'btn solid' }, restart ? 'Restart' : 'Unlock')),
         problem ? el('p', { class: 'problem', role: 'alert' }, problem) : null);
       form.addEventListener('submit', event => { event.preventDefault(); password = input.value; show(); });
       area.replaceChildren(form);
+      if (restart) requestAnimationFrame(() => input.focus());
     };
 
     async function show() {
       const base = `/api/containers/${encodeURIComponent(container)}`;
-      const state = el('p', { class: 'state' }), buttons = el('div', { class: 'actions' }), note = el('p', { class: 'problem', role: 'alert' });
+      const state = el('p'), buttons = el('div', { class: 'actions' }), note = el('p', { class: 'problem', role: 'alert' });
       const log = el('pre', { tabindex: 0, 'aria-label': `Last log lines of ${container}` }, 'Loading logs');
       const lock = el('button', { type: 'button', class: 'btn' }, 'Lock');
       lock.addEventListener('click', () => { password = ''; unlock(); });
@@ -101,12 +74,13 @@
         if (res.status === 401) { password = ''; unlock('Wrong password.'); return false; }
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
-        state.className = `state ${data.state}`;
-        state.textContent = `${data.state} · ${data.status}`;
+        state.textContent = data.status;
         const actions = data.state === 'running' ? ['restart', 'stop'] : data.state === 'missing' ? [] : ['start'];
         buttons.replaceChildren(...actions.map(action => {
-          const button = el('button', { type: 'button', class: `btn${action === 'stop' ? ' danger' : ''}` }, action[0].toUpperCase() + action.slice(1));
-          button.addEventListener('click', () => act(action));
+          const button = el('button', { type: 'button', class: 'btn' }, action[0].toUpperCase() + action.slice(1));
+          button.addEventListener('click', () => {
+            if (action === 'start' || confirm(`${action[0].toUpperCase() + action.slice(1)} ${name}?`)) act(action);
+          });
           return button;
         }), lock);
         return true;
@@ -129,10 +103,9 @@
       }
 
       async function act(action) {
-        if (action !== 'start' && !confirm(`${action[0].toUpperCase() + action.slice(1)} ${name}?`)) return;
         for (const b of buttons.children) b.disabled = true;
         note.textContent = '';
-        state.textContent = `${action === 'stop' ? 'Stopping' : `${action[0].toUpperCase() + action.slice(1)}ing`}…`;
+        state.textContent = `${action === 'stop' ? 'Stopping' : `${action[0].toUpperCase() + action.slice(1)}ing`}`;
         try {
           const res = await api(`${base}/${action}`, { method: 'POST' });
           if (!res.ok) note.textContent = await res.text();
@@ -147,49 +120,47 @@
       try {
         if (!await info() || !live()) return;
         area.replaceChildren(state, buttons, note, log);
-        logs();
+        if (restart) { restart = false; await act('restart'); } else logs();
       } catch (error) {
         password = '';
         unlock(error.message || 'Cannot reach the dashboard.');
       }
     }
 
-    password ? show() : unlock();
+    // The panel must be open before the password field can take focus.
+    setTimeout(() => password ? show() : unlock());
     return section;
   }
 
-  Home.details = async name => {
-    const card = document.querySelector(`.card[data-name="${CSS.escape(name)}"]`);
+  Home.details = async (name, restart = false) => {
+    const card = document.querySelector(`.app[data-name="${CSS.escape(name)}"]`);
     if (!card) return;
     const opened = ++current;
     clearTimeout(follow);
     const status = Home.status?.find(s => s.name === name);
     const logo = card.querySelector('.logo').cloneNode(true);
-    const close = el('button', { type: 'button', class: 'btn', 'aria-label': 'Close' }, '✕');
+    const close = el('button', { type: 'button', class: 'close', 'aria-label': 'Close' }, Home.icon('close'));
     close.addEventListener('click', () => drawer.close());
     const lasted = status ? Home.span(Date.now() / 1000 - status.since) : '';
-    const head = el('header', { style: `--brand:${card.style.getPropertyValue('--brand')}` }, logo,
-      el('div', {}, el('h2', {}, name), el('p', { class: `state ${!status ? '' : status.up ? 'running' : 'missing'}` },
-        !status ? 'Not checked yet' : status.up ? `Online ${lasted} · ${status.ms} ms` : `Down for ${lasted}`)), close);
+    const now = !status ? 'Not checked yet' : status.up ? `Up for ${lasted}, answers in ${status.ms} ms` : `Down for ${lasted}`;
+    const link = { down: 'The public link is down.', unseen: 'The public link has never answered from this server.' }[status?.public];
+    const head = el('header', {}, logo, el('div', {}, el('h2', {}, name), el('p', { class: 'note' }, now), link && el('p', {}, link)), close);
     const opens = el('div', { class: 'actions' }, ...['local', 'public'].map(kind => web(card.dataset[kind])
-      ? el('a', { class: 'btn', href: card.dataset[kind] }, `Open ${kind}`) : null));
-    const percent = v => v < 0 ? '–' : `${v >= 99.95 ? 100 : v.toFixed(1)}%`;
-    const caption = el('p', { class: 'caption' }, 'Last 24 hours. Hover a bar for its time.');
+      ? el('a', { class: 'btn', href: card.dataset[kind] }, `Open ${kind} link`) : null));
+    const percent = v => v < 0 ? 'unknown' : `${v >= 99.95 ? 100 : v.toFixed(1)}%`;
+    const caption = el('p', { class: 'caption' }, 'The last 24 hours, half an hour a bar.');
     const uptime = status?.bars ? el('section', {}, el('h3', {}, 'Uptime'),
-      el('dl', { class: 'tiles' }, el('div', { class: 'tile' }, el('dt', {}, '24 hours'), el('dd', {}, percent(status.day))),
-        el('div', { class: 'tile' }, el('dt', {}, 'Up to 30 days'), el('dd', {}, percent(status.month)))),
-      Home.strip(status.bars, caption), caption) : null;
+      el('p', {}, `${percent(status.day)} over 24 hours, ${percent(status.month)} over 30 days`), strip(status.bars, caption), caption) : null;
     const history = el('section', {}, el('h3', {}, 'History'), el('p', { class: 'caption' }, 'Loading'));
-    content.replaceChildren(...[head, opens, controls(name, card.dataset.container, opened), uptime, history].filter(Boolean));
+    content.replaceChildren(...[head, opens, controls(name, card.dataset.container, opened, restart), uptime, history].filter(Boolean));
     if (!drawer.open) drawer.showModal();
     try {
       const events = (await (await fetch('/widgets/activity')).json()).filter(e => e.name === name);
-      history.lastChild.replaceWith(events.length ? el('ul', { class: 'events' }, ...events.slice(0, 10).map(e => eventRow(e, false)))
+      history.lastChild.replaceWith(events.length ? el('ul', { class: 'events' }, ...events.slice(0, 10).map(e => eventRow(e)))
         : el('p', { class: 'caption' }, 'No outages recorded.'));
     } catch { history.lastChild.textContent = 'History unavailable.'; }
   };
 
   drawer.addEventListener('close', () => { current++; clearTimeout(follow); content.replaceChildren(); });
   drawer.addEventListener('click', event => { if (event.target === drawer) drawer.close(); });
-  for (const button of document.querySelectorAll('.more')) button.addEventListener('click', () => Home.details(button.dataset.for));
 })();
