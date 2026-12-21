@@ -143,7 +143,9 @@ func containerAction(w http.ResponseWriter, r *http.Request, cfg Config, started
 		return
 	}
 	api := strings.HasPrefix(r.URL.Path, "/api/")
-	if err := control(cfg, name, action); err != nil {
+	err := control(cfg, name, action)
+	logAction(name, action, err)
+	if err != nil {
 		log.Printf("%s %s: %v", action, name, err)
 		if api {
 			http.Error(w, "Docker refused or did not answer. See the server log.", http.StatusBadGateway)

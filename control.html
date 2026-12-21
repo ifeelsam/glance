@@ -27,7 +27,9 @@
 {{else if not .Home}}
 <section class="note-box"><h2>Containers are shown at home</h2><p>Open Glance by your server’s address on your home network to see and control them.</p></section>
 {{else}}
+<div class="split">
 <section class="machines" id="machines">
+  <div class="updates" id="updates"></div>
   <div class="fleet-top">
     <div class="filters" role="group" aria-label="Show">
       <button type="button" aria-pressed="true" data-show="all">All <span></span></button>
@@ -35,13 +37,24 @@
       <button type="button" aria-pressed="false" data-show="stopped">Stopped <span></span></button>
       <button type="button" aria-pressed="false" data-show="ready">Updates <span></span></button>
     </div>
-    <div class="updates" id="updates"></div>
+    <div class="filters sort" role="group" aria-label="Sort by">
+      <button type="button" aria-pressed="true" data-sort="stack">Stacks</button>
+      <button type="button" aria-pressed="false" data-sort="cpu">CPU</button>
+      <button type="button" aria-pressed="false" data-sort="memory">Memory</button>
+    </div>
   </div>
   <div id="stacks"><p class="note loading">Asking Docker.</p></div>
 </section>
+<aside class="recent" aria-labelledby="recent-title">
+  <h2 id="recent-title">Recent</h2>
+  <ol id="recent"><li class="note">Nothing yet.</li></ol>
+</aside>
+</div>
 {{end}}
 <p class="hide-stats"><button type="button" class="textual" id="stats-off"></button></p>
 </div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <dialog class="sheet" id="unlock" aria-labelledby="unlock-title">
   <form method="dialog" id="unlock-form">

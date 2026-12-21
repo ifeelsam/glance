@@ -16,8 +16,10 @@
     $('spark').querySelector('.area').setAttribute('d', `M0,32L${xy.join('L')}L${xy.at(-1).split(',')[0]},32Z`);
   }
   const fill = (id, p) => { $(id).style.width = `${Math.min(100, Math.max(0, p))}%`; $(id).parentElement.classList.toggle('hot', p >= 90); };
+  let hostMemory = 0;
   poll('/widgets/system', 3, v => {
     history.push(v.cpu);
+    hostMemory = v.memTotal;
     $('v-cpu').textContent = `${Math.round(v.cpu)}%`;
     $('v-cpu-note').textContent = `${plural(v.cores.length, 'core')}, load ${v.load[0]}`;
     spark();
@@ -97,7 +99,9 @@
   }
 
   // ---------- Containers ----------
-  let boxes = [], show = 'all', info = {};
+  let boxes = [], show = 'all', sort = 'stack', info = {};
+  const cpuHistory = new Map(); // name -> recent CPU samples
+  const jobWas = new Map();     // name -> whether an update was running, to tell when it ends
   const rows = new Map();
   const groups = new Map();
   const pending = new Map(); // name -> what we asked for, until Docker shows it
@@ -124,10 +128,18 @@
       logo,
       el('span', { class: 'who' }, title, el('small', { class: 'image', title: b.image }, b.title !== b.name ? `${b.name}, ${shortImage(b.image)}` : shortImage(b.image))),
       el('span', { class: 'state' }, el('i', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'status' })),
-      el('span', { class: 'use' }, el('span', { class: 'cpu' }), el('span', { class: 'mem' })),
+      el('span', { class: 'use' }, svgSpark(), el('span', { class: 'nums' }, el('span', { class: 'cpu' }), el('span', { class: 'mem' })), el('span', { class: 'share', title: 'Share of the server’s memory' }, el('i'))),
       el('span', { class: 'acts' }),
-      el('span', { class: 'job', 'aria-live': 'polite' }, el('span', { class: 'job-text' }), el('span', { class: 'job-bar' }, el('i'))));
+      el('span', { class: 'job', 'aria-live': 'polite' }, el('span', { class: 'job-text' }), el('span', { class: 'job-bar' }, el('i'))),
+      el('div', { class: 'more-info' }));
     li.style.setProperty('--brand', b.brand);
+    // Pressing the row, not one of its buttons or links, opens its details.
+    li.addEventListener('click', event => {
+      if (event.target.closest('button, a')) return;
+      toggleDetails(li);
+    });
+    li.insertBefore(el('button', { type: 'button', class: 'expand', 'aria-expanded': 'false', 'aria-label': `Details for ${b.title}`, title: 'Details' }, icon('down')), li.querySelector('.job'));
+    li.querySelector('.expand').addEventListener('click', () => toggleDetails(li));
     const acts = li.querySelector('.acts');
     if (b.locked) {
       acts.append(el('span', { class: 'locked', title: b.locked }, icon('lock'), el('span', {}, 'Glance’s Docker access')));
@@ -143,15 +155,59 @@
     return li;
   }
 
+  function svgSpark() {
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'mini');
+    svg.setAttribute('viewBox', '0 0 60 20');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.append(document.createElementNS(ns, 'path'));
+    return svg;
+  }
+  function drawMini(li, samples) {
+    const path = li.querySelector('.mini path');
+    if (samples.length < 2) { path.setAttribute('d', ''); return; }
+    const top = Math.max(5, ...samples), n = samples.length;
+    path.setAttribute('d', 'M' + samples.map((v, i) => `${(i / (n - 1) * 60).toFixed(1)},${(19 - v / top * 17).toFixed(1)}`).join('L'));
+  }
+
+  const ago = at => { const s = Date.now() / 1000 - at; return s < 45 ? 'just now' : `${span(s)} ago`; };
+  function toggleDetails(li) {
+    const open = !li.classList.contains('open');
+    li.classList.toggle('open', open);
+    li.querySelector('.expand').setAttribute('aria-expanded', String(open));
+    const b = boxes.find(x => x.name === li.dataset.name);
+    if (open && b) details(li, b);
+  }
+  function details(li, b) {
+    const facts = [
+      ['Container', b.name],
+      ['Image', b.image],
+      ['Stack', b.project || 'none'],
+      ['Image is', { ready: 'out of date, an update is ready', current: 'up to date', local: 'built here or pinned', failed: 'not checked, the registry did not answer' }[b.update] || 'not checked yet'],
+    ];
+    const links = [
+      ...(b.open ? [el('a', { class: 'chip solid', href: b.open }, /^open\b/i.test(b.title) ? b.title : `Open ${b.title}`)] : []),
+      ...(b.ports || []).map(port => el('a', { class: 'chip', href: `${location.protocol === 'https:' ? 'https' : 'http'}://${location.hostname}:${port}` }, `Port ${port}`)),
+    ];
+    li.querySelector('.more-info').replaceChildren(
+      el('dl', {}, ...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
+      links.length ? el('div', { class: 'chips' }, ...links) : el('p', { class: 'note' }, 'No ports published on the network.'));
+  }
+
   function patch(li, b) {
     const k = pending.get(b.name)?.kind || kind(b), job = b.job;
-    li.className = `box ${k}${b.update === 'ready' ? ' ready' : ''}${job && !job.done ? ' working' : ''}${job?.done && job.error ? ' failed' : ''}${job?.done && !job.error ? ' updated' : ''}`;
+    li.className = `box${li.classList.contains('open') ? ' open' : ''} ${k}${b.update === 'ready' ? ' ready' : ''}${job && !job.done ? ' working' : ''}${job?.done && job.error ? ' failed' : ''}${job?.done && !job.error ? ' updated' : ''}`;
     li.hidden = !(show === 'all' || (show === 'running' && k === 'running') || (show === 'stopped' && k !== 'running') || (show === 'ready' && (b.update === 'ready' || job)));
     const status = pending.get(b.name)?.text || tidy(b.status);
     li.querySelector('.status').textContent = status;
     li.querySelector('.state').classList.toggle('warn', /unhealthy/.test(b.status));
     li.querySelector('.cpu').textContent = b.state === 'running' ? percent(b.cpu) : '';
     li.querySelector('.mem').textContent = b.state === 'running' && b.memory ? bytes(b.memory) : '';
+    const share = li.querySelector('.share i');
+    share.style.width = `${hostMemory && b.state === 'running' ? Math.min(100, b.memory / hostMemory * 100) : 0}%`;
+    drawMini(li, b.state === 'running' ? cpuHistory.get(b.name) || [] : []);
+    if (li.classList.contains('open')) details(li, b);
     const power = li.querySelector('.power');
     if (power && !power.classList.contains('confirm')) {
       const on = k === 'running' || k === 'restarting';
@@ -191,6 +247,18 @@
   function draw(data) {
     info = data;
     boxes = data.containers;
+    for (const b of boxes) {
+      const h = cpuHistory.get(b.name) || [];
+      if (b.state === 'running') h.push(b.cpu); else h.length = 0;
+      cpuHistory.set(b.name, h.slice(-30));
+      // Say when an update ends.
+      const running = !!(b.job && !b.job.done);
+      if (jobWas.get(b.name) && !running && b.job) {
+        b.job.error ? toast(`Could not update ${b.title}: ${b.job.error}`, 'bad') : toast(b.job.phase === 'Updated' ? `${b.title} updated` : `${b.title} was already up to date`);
+      }
+      jobWas.set(b.name, running);
+    }
+    if (sort !== 'stack') boxes = [...boxes].sort((a, b) => sort === 'cpu' ? b.cpu - a.cpu : b.memory - a.memory);
     for (const [name, want] of pending) {
       const b = boxes.find(x => x.name === name);
       if (!b || Date.now() > want.until || kind(b) === want.kind) pending.delete(name);
@@ -204,13 +272,15 @@
       let li = rows.get(b.name);
       if (!li) { li = row(b); rows.set(b.name, li); }
       patch(li, b);
-      const g = group(b.project);
+      const g = group(sort === 'stack' ? b.project : '\u0000');
       if (!order.includes(g)) order.push(g);
-      if (li.parentElement !== g.list || li !== g.list.children[boxes.filter(x => x.project === b.project).indexOf(b)]) g.list.append(li);
+      const mates = boxes.filter(x => sort !== 'stack' || x.project === b.project);
+      if (li.parentElement !== g.list || li !== g.list.children[mates.indexOf(b)]) g.list.append(li);
     }
     for (const [name, li] of rows) if (!seen.has(name)) { li.remove(); rows.delete(name); }
     for (const g of order) {
-      const mine = boxes.filter(b => group(b.project) === g);
+      const mine = boxes.filter(b => group(sort === 'stack' ? b.project : '\u0000') === g);
+      g.querySelector('h2').textContent = sort === 'stack' ? (g === groups.get('') ? 'On their own' : [...groups].find(([, v]) => v === g)[0]) : `By ${sort === 'cpu' ? 'CPU' : 'memory'}`;
       g.querySelector('.count').textContent = `${mine.filter(b => b.state === 'running').length} of ${mine.length} running`;
       g.hidden = ![...g.list.children].some(li => !li.hidden);
     }
@@ -220,9 +290,10 @@
 
     const count = f => boxes.filter(f).length;
     const counts = { all: boxes.length, running: count(b => kind(b) === 'running'), stopped: count(b => kind(b) !== 'running'), ready: count(b => b.update === 'ready') };
-    for (const f of document.querySelectorAll('.filters button')) f.querySelector('span').textContent = counts[f.dataset.show];
+    for (const f of document.querySelectorAll('button[data-show]')) f.querySelector('span').textContent = counts[f.dataset.show];
     document.querySelector('[data-show="ready"]').hidden = !counts.ready && show !== 'ready';
     drawUpdates(counts.ready);
+    drawRecent();
 
     // Update all, one at a time.
     if (queue.length && !boxes.some(b => b.job && !b.job.done)) startUpdate(queue.shift(), true);
@@ -261,7 +332,9 @@
     const li = rows.get(name);
     const res = await send(`/api/containers/${encodeURIComponent(name)}/${action}`);
     if (!res) return;
-    if (!res.ok) { flash(li, (await res.text()) || 'Docker refused.'); return; }
+    const title = boxes.find(x => x.name === name)?.title || name;
+    if (!res.ok) { flash(li, (await res.text()) || 'Docker refused.'); toast(`Could not ${action} ${title}`, 'bad'); return; }
+    toast({ stop: `${title} stopped`, start: `${title} started`, restart: `${title} restarted` }[action]);
     pending.set(name, { kind: action === 'stop' ? 'stopped' : 'running', text: { stop: 'Stopping', start: 'Starting', restart: 'Restarting' }[action], until: Date.now() + 30000 });
     if (action === 'restart') pending.get(name).text = 'Restarted just now';
     const b = boxes.find(x => x.name === name);
@@ -302,12 +375,55 @@
     setTimeout(() => { li.classList.remove('failed'); t.textContent = ''; }, 6000);
   }
 
-  for (const f of document.querySelectorAll('.filters button')) {
+  for (const f of document.querySelectorAll('[data-show]')) {
     f.addEventListener('click', () => {
       show = f.dataset.show;
-      for (const o of document.querySelectorAll('.filters button')) o.setAttribute('aria-pressed', String(o === f));
+      for (const o of document.querySelectorAll('[data-show]')) o.setAttribute('aria-pressed', String(o === f));
       draw(info);
     });
+  }
+  for (const f of document.querySelectorAll('[data-sort]')) {
+    f.addEventListener('click', () => {
+      sort = f.dataset.sort;
+      for (const o of document.querySelectorAll('[data-sort]')) o.setAttribute('aria-pressed', String(o === f));
+      draw(info);
+    });
+  }
+
+  // ---------- Confirmations ----------
+  function toast(text, kind = 'good') {
+    const t = el('div', { class: `toast ${kind}` }, icon(kind === 'bad' ? 'close' : 'check'), el('span', {}, text));
+    $('toasts').append(t);
+    setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 300); }, kind === 'bad' ? 7000 : 3500);
+  }
+
+  // ---------- Recent: what Glance saw and what was done here ----------
+  let seen = [];
+  poll('/widgets/activity', 30, events => { seen = events; drawRecent(); });
+  // Apps that went down or came back within a minute of each other are one
+  // line, so a server restart doesn't fill the list.
+  function together(events) {
+    const runs = [];
+    for (const e of [...events].sort((a, b) => b.at - a.at)) {
+      const run = runs.at(-1);
+      if (run && run.up === e.up && run.at - e.at < 60) run.names.push(e.name);
+      else runs.push({ at: e.at, up: e.up, after: e.after, names: [e.name] });
+    }
+    const list = names => names.length < 3 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${plural(names.length - 2, 'other')}`;
+    return runs.map(r => ({
+      at: r.at, bad: !r.up,
+      text: r.names.length > 1 ? `${list(r.names)} ${r.up ? 'came back' : 'went down'}` : r.up ? `${r.names[0]} came back after ${span(r.after)}` : `${r.names[0]} went down`,
+    }));
+  }
+
+  function drawRecent() {
+    const title = name => boxes.find(b => b.name === name)?.title || name;
+    const items = [
+      ...together(seen),
+      ...(info.recent || []).map(d => ({ at: d.at, bad: !!d.error, text: d.error ? `Could not ${d.what} ${title(d.name)}` : `${title(d.name)} ${{ start: 'started', stop: 'stopped', restart: 'restarted', update: 'updated' }[d.what]}` })),
+    ].sort((a, b) => b.at - a.at).slice(0, 12);
+    $('recent').replaceChildren(...(items.length ? items.map(i => el('li', { class: i.bad ? 'bad' : '' },
+      el('span', {}, i.text), el('time', { datetime: new Date(i.at * 1000).toISOString() }, ago(i.at)))) : [el('li', { class: 'note' }, 'Nothing has happened yet.')]));
   }
 
   // Faster while something is changing.

@@ -44,6 +44,43 @@ type Box struct {
 	Update  string  `json:"update"`         // "", "ready", "current", "local" or "failed"
 	Locked  string  `json:"locked,omitempty"`
 	Job     *Job    `json:"job,omitempty"`
+	Ports   []int   `json:"ports,omitempty"` // published on the LAN, for a link to each
+}
+
+// Done is something someone did from the control center.
+type Done struct {
+	At    int64  `json:"at"`
+	Name  string `json:"name"`
+	What  string `json:"what"` // "start", "stop", "restart", "update"
+	Error string `json:"error,omitempty"`
+}
+
+var done = struct {
+	sync.Mutex
+	list []Done
+}{}
+
+func logAction(name, what string, err error) {
+	d := Done{At: time.Now().Unix(), Name: name, What: what}
+	if err != nil {
+		d.Error = err.Error()
+	}
+	done.Lock()
+	defer done.Unlock()
+	done.list = append(done.list, d)
+	if len(done.list) > 40 {
+		done.list = done.list[len(done.list)-40:]
+	}
+}
+
+func recent() []Done {
+	done.Lock()
+	defer done.Unlock()
+	out := make([]Done, 0, len(done.list))
+	for i := len(done.list) - 1; i >= 0; i-- {
+		out = append(out, done.list[i])
+	}
+	return out
 }
 
 // Job is an update in progress, or one that just ended.
@@ -174,6 +211,11 @@ func listBoxes(ctx context.Context, cfg Config) ([]Box, error) {
 		Status  string
 		Labels  map[string]string
 		Created int64
+		Ports   []struct {
+			IP         string
+			PublicPort int
+			Type       string
+		}
 	}
 	if err := api.get(ctx, "/containers/json?all=1", "", "", &found); err != nil {
 		return nil, err
@@ -193,6 +235,7 @@ func listBoxes(ctx context.Context, cfg Config) ([]Box, error) {
 		if ownProxy(name, f.Image) {
 			b.Locked = "Glance uses this to reach Docker"
 		}
+		b.Ports = dockerContainer{Ports: f.Ports}.published()
 		checked.Lock()
 		b.Update = checked.result[f.Image]
 		checked.Unlock()
@@ -739,6 +782,7 @@ func controlList(w http.ResponseWriter, r *http.Request, cfg Config) {
 		"checked":    when,
 		"checking":   running,
 		"control":    cfg.Docker.enabled(),
+		"recent":     recent(),
 		"update":     cfg.Docker.enabled() && cfg.Docker.Update != "",
 	})
 }
@@ -794,6 +838,9 @@ func controlUpdate(w http.ResponseWriter, r *http.Request, cfg Config) {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 		defer cancel()
 		changed, err := update(ctx, cfg, name, func(phase string, p float64) { setJob(name, Job{Phase: phase, Percent: p}) })
+		if err != nil || changed {
+			logAction(name, "update", err)
+		}
 		switch {
 		case err != nil:
 			log.Printf("update %s: %v", name, err)

@@ -70,6 +70,18 @@ func TestJellyfinTitles(t *testing.T) {
 	}
 	a.Titles = true
 	check(t, jellyfin(a), map[string]string{"Playing now": "2", "Title": "A Show", "Part": "Season 2, episode 4", "Progress": "25"})
+	// Nothing playing: the newest addition, with artwork that may be fetched.
+	idle := fakeApp(t, "Authorization", `MediaBrowser Token="k"`, map[string]string{
+		"/Items/Counts": `{}`, "/Sessions": `[]`, "/Items": `{"Items":[{"Id":"abc123","Name":"New Film"}]}`,
+	})
+	idle.Titles = true
+	check(t, jellyfin(idle), map[string]string{"Latest": "New Film", "Art": "abc123"})
+	arts.Lock()
+	ok := arts.ids["abc123"]
+	arts.Unlock()
+	if !ok {
+		t.Error("the artwork must be offered")
+	}
 }
 
 func TestPhotos(t *testing.T) {

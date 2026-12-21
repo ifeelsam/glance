@@ -71,6 +71,8 @@
       const playing = value(stats, 'Playing now'), library = `${value(stats, 'Movies')} movies and ${value(stats, 'Series')} series`;
       const title = value(stats, 'Title');
       if (title) return [title, '', value(stats, 'Part') || (playing === '1' ? 'Playing now' : `${playing} playing`), value(stats, 'Progress'), value(stats, 'Art')];
+      const latest = value(stats, 'Latest');
+      if (latest) return [latest, '', 'Just added', undefined, value(stats, 'Art')];
       return playing !== '0' ? [`${playing} playing`, '', library] : [value(stats, 'Movies'), 'movies', `and ${value(stats, 'Series')} series`];
     },
   };

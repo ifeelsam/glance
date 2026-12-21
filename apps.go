@@ -181,6 +181,21 @@ func jellyfin(a API) func(context.Context) ([]Stat, error) {
 				stats = append(stats, Stat{Label: "Progress", Value: fmt.Sprintf("%.0f", min(100, 100*sessions[first].PlayState.PositionTicks/item.RunTimeTicks))})
 			}
 		}
+		// Nothing playing: what was added last, with its artwork.
+		if a.Titles && first < 0 {
+			var latest struct {
+				Items []struct {
+					ID   string `json:"Id"`
+					Name string
+				}
+			}
+			if get("/Items?SortBy=DateCreated&SortOrder=Descending&IncludeItemTypes=Movie,Series&Recursive=true&Limit=1&ImageTypes=Backdrop", &latest) == nil && len(latest.Items) > 0 {
+				if it := latest.Items[0]; itemID.MatchString(it.ID) {
+					offerArt(it.ID)
+					stats = append(stats, Stat{Label: "Latest", Value: it.Name}, Stat{Label: "Art", Value: it.ID})
+				}
+			}
+		}
 		return stats, nil
 	}
 }
