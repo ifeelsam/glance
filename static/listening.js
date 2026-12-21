@@ -214,6 +214,12 @@
     for (const stage of document.querySelectorAll('.stage')) stage.classList.toggle('live', playing);
   };
 
+  // Open with the book the home tile showed, so the tile can turn into it.
+  try {
+    const book = JSON.parse(Home.store.get('tile:audiobookshelf')).d.books[0];
+    if (book?.id) room.replaceChildren(nowPlaying({ books: [book], days: {}, player: false }));
+  } catch { /* nothing kept yet */ }
+
   const memory = {};
   Home.poll('/widgets/audiobookshelf', 60,
     data => room.replaceChildren(nowPlaying(data), wrapped(data, memory), shelf(data), calendar(data), rhythm(data)),

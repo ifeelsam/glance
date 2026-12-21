@@ -82,6 +82,12 @@ If you would rather not run a script, or have no systemd: download
 - **Server** shows CPU, memory and disk. Click it for more, with memory per
   container, or to turn stats off. Off means no fetching, remembered per browser.
 - Light or dark follows your system.
+- **Motion** only happens when something does: tiles fall into place on the
+  first visit of a session, lean toward the pointer, flood red from their logo when
+  an app dies, show a running ring while it restarts and throw confetti when it is
+  back. Opening an app grows its tile to fill the screen, and the book tile turns
+  into the listening room. Nothing loops on an idle page, and Reduce Motion turns
+  it all off. Press "Everything is up." for a wave.
 - Logos match the service name. Override with `"icon"`: a bundled name from
   `static/icons`, or an image URL. Unknown apps get their initial. To bundle a
   new logo, drop an SVG or PNG in `static/icons` and rebuild.

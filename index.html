@@ -4,7 +4,8 @@
 {{template "head"}}
 <title>{{.Title}}</title>
 <script src="{{asset "manage.js"}}" defer></script>
-<script src="{{asset "home.js"}}" defer></script>
+<script src="{{asset "home.js"}}" defer blocking="render"></script>
+<script src="{{asset "motion.js"}}" defer blocking="render"></script>
 </head>
 <body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-photos="{{.Photos}}" data-controls="{{.Controls}}">
 {{template "sprite"}}

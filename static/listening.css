@@ -134,6 +134,11 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .stage.live .vinyl { animation: spin 4s linear infinite; }
+  .dock { animation: rise var(--bouncy-time, .5s) var(--bouncy, ease-out) both; }
+  .petal { transform-box: view-box; transform-origin: center; }
+  .track i { transform-origin: left; }
+  .wrapped { transition: background-color .3s, color .3s; }
 }
+@keyframes rise { from { translate: 0 140%; } }
 @media (prefers-reduced-motion: reduce) { .spine, .solid, .peek { transition: none !important; } }
 @keyframes spin { to { transform: rotate(360deg); } }

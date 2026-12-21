@@ -5,7 +5,8 @@
 <title>Listening room, {{.Title}}</title>
 <link rel="stylesheet" href="{{asset "listening.css"}}">
 <script src="{{asset "player.js"}}" defer></script>
-<script src="{{asset "listening.js"}}" defer></script>
+<script src="{{asset "listening.js"}}" defer blocking="render"></script>
+<script src="{{asset "motion.js"}}" defer blocking="render"></script>
 </head>
 <body>
 {{template "sprite"}}
