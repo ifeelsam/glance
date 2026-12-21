@@ -1,0 +1,124 @@
+/* The control center. Tokens come from app.css. */
+.topbar { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.75rem; }
+.topbar h1 { flex: 1; font-size: 2rem; }
+.lock.open { background: none; box-shadow: inset 0 0 0 2px var(--tile); }
+
+/* ---------- Vitals ---------- */
+.vitals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin-bottom: 2.25rem; }
+.vital { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; min-height: 132px; padding: 18px 20px; border-radius: var(--radius); background: var(--tile); overflow: hidden; }
+.vital .what { font-size: .875rem; color: var(--dim); }
+.vital > b { font-size: 1.75rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.vital small { color: var(--dim); }
+.vital .bar { margin: 6px 0 2px; height: 8px; border-radius: 4px; }
+.vital .bar i { transition: width .6s cubic-bezier(.2, .8, .2, 1); background: var(--text); }
+.vital .bar.hot i { background: var(--alarm); }
+.spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 58px; pointer-events: none; }
+.spark .line { fill: none; stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark .area { fill: color-mix(in srgb, var(--blue) 18%, transparent); }
+.vital.cpu small { position: relative; margin-top: auto; }
+
+/* ---------- Filters and updates ---------- */
+.fleet-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1.25rem; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 26px; background: var(--field); }
+.filters button { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: 0 1rem; border-radius: 22px; font-weight: 600; font-size: .9375rem; }
+.filters button span { font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+.filters [aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.filters [aria-pressed="true"] span { color: inherit; opacity: .7; }
+.updates { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1rem; min-height: 52px; }
+.updates b { font-size: 1.125rem; }
+.updates .wide { flex-basis: 100%; text-align: right; }
+.checking::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .5em; border-radius: 50%; background: var(--blue); animation: blink 1s ease-in-out infinite; }
+
+/* ---------- Stacks and rows ---------- */
+.stack { margin-bottom: 1.75rem; }
+.stack > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0 6px .6rem; }
+.stack h2 { font-size: 1.125rem; }
+.stack .count { color: var(--dim); font-variant-numeric: tabular-nums; }
+.boxes { display: grid; gap: 2px; border-radius: var(--radius); overflow: hidden; }
+.box { position: relative; display: grid; align-items: center; gap: 0 18px; min-height: 72px; padding: 12px 14px 12px 18px; background: var(--tile);
+  grid-template-columns: 40px minmax(0, 1.5fr) minmax(0, 1fr) 6rem 15.5rem; grid-template-areas: "logo who state use acts" ". job job job job"; }
+.box:hover { background: var(--tile-up); }
+.box .logo { grid-area: logo; width: 40px; height: 40px; }
+.box .logo b { font-size: 1.125rem; }
+.who { grid-area: who; display: grid; min-width: 0; }
+.who .title { font-size: 1.0625rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who a.title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.who .image { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state { grid-area: state; display: flex; align-items: center; gap: .55rem; min-width: 0; font-size: .9375rem; }
+.state .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+.running .dot { background: #5fd49a; box-shadow: 0 0 0 4px color-mix(in srgb, #5fd49a 22%, transparent); }
+.restarting .dot, .paused .dot, .state.warn .dot { background: var(--ochre); }
+.stopped .state { color: var(--dim); }
+.stopped .logo { filter: grayscale(.7); opacity: .6; }
+.use { grid-area: use; display: grid; justify-items: end; font-size: .875rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.use .cpu { color: var(--text); font-weight: 600; font-size: .9375rem; }
+.acts { grid-area: acts; display: flex; justify-content: flex-end; gap: 4px; }
+.act { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 22px; font-weight: 600; font-size: .875rem; color: var(--text); }
+.act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.act:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.act:disabled { opacity: .35; cursor: default; }
+.act .icon { width: 22px; height: 22px; }
+.act.power .icon { fill: currentColor; stroke: none; }
+.act.power .icon use[href="#i-play"] { fill: currentColor; }
+.act.update { padding: 0 14px 0 10px; background: var(--blue); color: var(--on-blue); }
+.act.update span, .act.confirm span { position: static; width: auto; height: auto; clip-path: none; }
+.act.update:hover:not(:disabled) { background: color-mix(in srgb, var(--blue) 85%, #fff); }
+.act.confirm { padding: 0 14px 0 10px; background: var(--alarm); color: var(--on-alarm); }
+.act.confirm:hover { background: var(--alarm) !important; }
+.locked { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 10px; font-size: .875rem; color: var(--dim); }
+.ready .who .title::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: .5rem; vertical-align: .2em; border-radius: 50%; background: var(--blue); }
+
+/* An update in progress */
+.job { grid-area: job; display: none; align-items: center; gap: 1rem; padding-top: 10px; font-size: .875rem; }
+.working .job, .failed .job, .updated .job { display: flex; }
+.job-text { flex: none; min-width: 9rem; font-weight: 600; }
+.job-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.job-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--blue); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+.failed .job-bar, .updated .job-bar { display: none; }
+.failed .job-text { flex: 1; color: var(--alarm); white-space: normal; }
+.updated .job-text::before { content: "✓ "; }
+.working { background: color-mix(in srgb, var(--blue) 10%, var(--tile)); }
+
+.note-box { padding: 28px; border-radius: var(--radius); background: var(--tile); display: grid; gap: .5rem; max-width: 44rem; }
+.note-box h2 { font-size: 1.25rem; }
+.hide-stats { margin-top: 2.5rem; }
+
+/* ---------- Sheets ---------- */
+.sheet { margin: auto; width: min(26rem, calc(100vw - 2rem)); padding: 0; border: 0; border-radius: 22px; color: var(--text); background: var(--bg); box-shadow: 0 30px 80px rgb(0 0 0 / .45); }
+.sheet::backdrop { background: rgb(5 18 22 / .6); backdrop-filter: blur(4px); }
+.sheet form { display: grid; gap: .85rem; padding: 24px; }
+.sheet h2 { font-size: 1.375rem; }
+.sheet input { height: 52px; padding: 0 1.2rem; border: 0; border-radius: 26px; background: var(--field); }
+.sheet .row { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .25rem; }
+.sheet.logs { width: min(60rem, calc(100vw - 2rem)); }
+.sheet.logs header { display: flex; align-items: flex-start; gap: 1rem; padding: 20px 20px 12px 24px; }
+.sheet.logs header div { flex: 1; min-width: 0; }
+.sheet.logs pre { height: min(60vh, 34rem); margin: 0 12px 12px; padding: 1rem 1.2rem; overflow: auto; border-radius: 14px; background: var(--field); font: .8125rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 62rem) {
+  .vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .box { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "logo who use" "logo state state" ". acts acts" ". job job"; gap: 4px 14px; }
+  .state { font-size: .875rem; }
+  .acts { justify-content: flex-start; margin-top: 4px; margin-left: -10px; }
+  .updates { justify-content: flex-start; }
+  .updates .wide { text-align: left; }
+}
+@media (max-width: 40rem) {
+  .topbar h1 { font-size: 1.5rem; }
+  .vital { min-height: 112px; padding: 14px 16px; }
+  .vital > b { font-size: 1.375rem; }
+  .filters { width: 100%; }
+  .filters button { flex: 1 1 auto; justify-content: center; padding: 0 .6rem; }
+  .box { padding: 12px 12px 12px 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .box { transition: background-color .25s; }
+  .box .logo { transition: filter .3s, opacity .3s; }
+  .sheet[open] { animation: pop var(--bouncy-time, .35s) var(--bouncy, ease-out); }
+  .sheet[open]::backdrop { animation: fade .2s ease-out; }
+  .updated { animation: glow 1.6s ease-out; }
+}
+@keyframes blink { 50% { opacity: .25; } }
+@keyframes pop { from { transform: translateY(16px) scale(.96); opacity: 0; } }
+@keyframes glow { from { box-shadow: inset 0 0 0 2px #5fd49a; } }

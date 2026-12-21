@@ -12,12 +12,23 @@ import (
 func TestContainerControls(t *testing.T) {
 	var calls []string
 	docker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls = append(calls, r.Method+" "+r.URL.Path)
 		if r.Method == "POST" {
+			calls = append(calls, r.Method+" "+r.URL.Path)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		w.Write([]byte(`[{"Names":["/jellyfin"],"State":"running","Status":"Up 1 day"},{"Names":["/secret"],"State":"running"}]`))
+		switch r.URL.Path {
+		case "/containers/jellyfin/json", "/containers/unlisted/json":
+			w.Write([]byte(`{"Config":{"Image":"jellyfin/jellyfin"},"State":{"Status":"running"}}`))
+		case "/containers/homelab-docker-control/json":
+			w.Write([]byte(`{"Config":{"Image":"tecnativa/docker-socket-proxy"}}`))
+		case "/containers/json":
+			w.Write([]byte(`[{"Id":"1","Names":["/jellyfin"],"State":"running","Status":"Up 1 day"}]`))
+		case "/containers/jellyfin/logs":
+			w.Write([]byte("hello"))
+		default:
+			http.NotFound(w, r)
+		}
 	}))
 	defer docker.Close()
 
@@ -64,11 +75,14 @@ func TestContainerControls(t *testing.T) {
 		{"internet peer", stop, ok, map[string]string{"Peer": "198.51.100.1:1"}, 403},
 		{"dns rebinding", stop, ok, map[string]string{"Host": "evil.example.com"}, 403},
 		{"cross origin", stop, ok, map[string]string{"Origin": "http://evil.example.com"}, 403},
-		{"unlisted container", "/containers/secret/stop", ok, nil, 404},
+		{"missing container", "/containers/missing/stop", ok, nil, 404},
+		{"glance's own proxy", "/containers/homelab-docker-control/stop", ok, nil, 404},
+		{"odd name", "/containers/..%2fx/stop", ok, nil, 404},
 		{"unlisted action", "/containers/jellyfin/kill", ok, nil, 404},
 		{"api no password", "/api/containers/jellyfin/restart", "", nil, 401},
 		{"api tunnel", "/api/containers/jellyfin/restart", ok, map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}, 403},
-		{"api unlisted", "/api/containers/secret/restart", ok, nil, 404},
+		{"api missing", "/api/containers/missing/restart", ok, nil, 404},
+		{"update without its proxy", "/api/containers/jellyfin/update", ok, nil, 403},
 		{"api cross origin", "/api/containers/jellyfin/restart", ok, map[string]string{"Origin": "http://evil.example.com"}, 403},
 	}
 	for _, c := range refused {
@@ -93,7 +107,7 @@ func TestContainerControls(t *testing.T) {
 	if started != 1 {
 		t.Fatal("a restart must prompt an early check")
 	}
-	for path, want := range map[string]int{"/api/containers/secret/logs": 404, "/api/containers/jellyfin/logs": 200} {
+	for path, want := range map[string]int{"/api/containers/missing/logs": 404, "/api/containers/jellyfin/logs": 200} {
 		if w := do("GET", path, ok, nil); w.Code != want {
 			t.Errorf("%s: %d", path, w.Code)
 		}
@@ -106,8 +120,20 @@ func TestContainerControls(t *testing.T) {
 	if directLAN(named, nil) || !directLAN(named, []string{"MyServer"}) {
 		t.Error("hostnames must be refused unless listed")
 	}
-	w := do("GET", "/containers", ok, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Up 1 day") || strings.Contains(w.Body.String(), "secret") {
+	// Containers the config does not list can be controlled too.
+	calls = nil
+	if w := do("POST", "/api/containers/unlisted/restart", ok, nil); w.Code != 204 || len(calls) != 2 {
+		t.Fatalf("unlisted: %d %v", w.Code, calls)
+	}
+	// The list needs no password at home, and is not shown away from it.
+	w := do("GET", "/api/control", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"title":"Jellyfin"`) || !strings.Contains(w.Body.String(), `"icon":"/static/icons/jellyfin.svg`) {
 		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	if w := do("GET", "/api/control", "", map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}); w.Code != 403 {
+		t.Fatalf("list through the tunnel: %d", w.Code)
+	}
+	if w := do("GET", "/containers", "", nil); w.Code != 301 || w.Header().Get("Location") != "/control" {
+		t.Fatalf("old page: %d", w.Code)
 	}
 }

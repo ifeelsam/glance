@@ -7,12 +7,13 @@
 <script src="{{asset "home.js"}}" defer blocking="render"></script>
 <script src="{{asset "motion.js"}}" defer blocking="render"></script>
 </head>
-<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-photos="{{.Photos}}" data-controls="{{.Controls}}">
+<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-docker="{{.Memory}}" data-photos="{{.Photos}}" data-controls="{{.Controls}}">
 {{template "sprite"}}
 <div class="wrap">
 <header class="top">
+  <div class="brand">{{template "mark"}}<span>{{.Title}}</span></div>
   <div class="say">
-    <h1 id="say" aria-live="polite">{{.Title}}</h1>
+    <h1 id="say" aria-live="polite">Looking at your apps.</h1>
     <button type="button" class="btn alarm" id="fix" hidden></button>
     <div id="notes"></div>
   </div>
@@ -28,16 +29,15 @@
 <main>
   <ul class="apps">
   {{range .Links}}
-    <li class="app{{if .Live}} live {{.Live}}{{end}}{{if not .URL}} shut{{end}}" data-name="{{.Name}}" data-app="{{.App}}" data-group="{{.Group}}" data-live="{{.Live}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}">
+    <li class="app{{if .Live}} live {{.Live}}{{end}}{{if not .URL}} shut{{end}}" style="--brand: {{.Brand}}" data-name="{{.Name}}" data-app="{{.App}}" data-group="{{.Group}}" data-live="{{.Live}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}">
       <a class="open"{{if eq .Live "audiobookshelf"}} href="/listening"{{else if .URL}} href="{{.URL}}"{{end}}>{{template "logo" .}}<span class="words"><strong>{{.Name}}</strong><small>{{if not .URL}}Only at home{{end}}</small></span></a>
       <button type="button" class="more" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
     </li>
   {{else}}
     <li class="empty"><h2>No apps yet</h2><p>Add one to <code>services</code> in your config file, then reload.</p></li>
   {{end}}
-    <li class="app server" style="--rest: {{.Rest}}"><button type="button" class="open" id="server" aria-expanded="false" aria-controls="panel"><span class="figures"><span>CPU<b>–</b></span><span>Memory<b>–</b></span><span>Disk<b>–</b></span></span><strong>Server</strong></button></li>
+    <li class="app server" style="--rest: {{.Rest}}"><a class="open" href="/control" id="server"><span class="fleet" id="fleet"><b>Server</b></span><span class="figures" id="figures"></span><span class="label">Control center<svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span></a></li>
   </ul>
-  <section class="panel" id="panel" aria-label="Server" hidden></section>
   <section class="panel" id="setup" aria-label="Setup check" hidden></section>
 </main>
 </div>

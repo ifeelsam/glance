@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "head"}}
+<title>Control center, {{.Title}}</title>
+<link rel="stylesheet" href="{{asset "control.css"}}">
+<script src="{{asset "control.js"}}" defer></script>
+</head>
+<body class="control" data-docker="{{.Docker}}" data-home="{{.Home}}" data-control="{{.Control}}">
+{{template "sprite"}}
+<div class="wrap">
+<header class="topbar">
+  {{template "mark"}}
+  <h1>Control center</h1>
+  <button type="button" class="btn lock" id="lock" hidden><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Unlock</span></button>
+</header>
+
+<section class="vitals" aria-label="Server">
+  <div class="vital cpu"><span class="what">CPU</span><b id="v-cpu">–</b><svg class="spark" id="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><small id="v-cpu-note"></small></div>
+  <div class="vital"><span class="what">Memory</span><b id="v-mem">–</b><span class="bar"><i id="v-mem-bar"></i></span><small id="v-mem-note"></small></div>
+  <div class="vital"><span class="what">Disk</span><b id="v-disk">–</b><span class="bar"><i id="v-disk-bar"></i></span><small id="v-disk-note"></small></div>
+  <div class="vital"><span class="what">Server</span><b id="v-up">–</b><small id="v-net"></small><small id="v-temp"></small></div>
+</section>
+
+{{if not .Docker}}
+<section class="note-box"><h2>Containers will show up here</h2><p>Start the Docker proxies from <code>docker-proxy.yml</code> and set <code>docker.read</code> in your config file, then reload.</p></section>
+{{else if not .Home}}
+<section class="note-box"><h2>Containers are shown at home</h2><p>Open Glance by your server’s address on your home network to see and control them.</p></section>
+{{else}}
+<section class="machines" id="machines">
+  <div class="fleet-top">
+    <div class="filters" role="group" aria-label="Show">
+      <button type="button" aria-pressed="true" data-show="all">All <span></span></button>
+      <button type="button" aria-pressed="false" data-show="running">Running <span></span></button>
+      <button type="button" aria-pressed="false" data-show="stopped">Stopped <span></span></button>
+      <button type="button" aria-pressed="false" data-show="ready">Updates <span></span></button>
+    </div>
+    <div class="updates" id="updates"></div>
+  </div>
+  <div id="stacks"><p class="note loading">Asking Docker.</p></div>
+</section>
+{{end}}
+<p class="hide-stats"><button type="button" class="textual" id="stats-off"></button></p>
+</div>
+
+<dialog class="sheet" id="unlock" aria-labelledby="unlock-title">
+  <form method="dialog" id="unlock-form">
+    <h2 id="unlock-title">Unlock controls</h2>
+    <p class="note" id="unlock-why">Enter the control password from your config file.</p>
+    <label class="sr" for="password">Control password</label>
+    <input type="password" id="password" autocomplete="current-password" placeholder="Control password" required>
+    <p class="problem" id="unlock-problem" role="alert"></p>
+    <div class="row"><button type="button" class="btn" value="cancel" id="unlock-cancel">Cancel</button><button class="btn solid" id="unlock-go">Unlock</button></div>
+  </form>
+</dialog>
+
+<dialog class="sheet logs" id="logs" aria-labelledby="logs-title">
+  <header><div><h2 id="logs-title"></h2><p class="note" id="logs-note">The last 200 lines, refreshed every few seconds.</p></div><button type="button" class="close" id="logs-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <pre id="logs-text" tabindex="0"></pre>
+</dialog>
+</body>
+</html>

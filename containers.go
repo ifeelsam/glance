@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
@@ -26,8 +24,11 @@ const minPassword = 10
 // Docker points at two socket proxies: one that can only read, one that can only
 // start and stop. See docker-proxy.yml. The raw socket is never used here.
 type Docker struct {
-	Read     string `json:"read"`
-	Control  string `json:"control"`
+	Read    string `json:"read"`
+	Control string `json:"control"`
+	// Update is a third proxy that may create containers, used to update them.
+	// Leave it empty to keep updates off.
+	Update   string `json:"update"`
 	Password string `json:"password"`
 	// Hosts are extra names, such as the server's hostname, that controls accept
 	// besides IP addresses and localhost.
@@ -99,7 +100,11 @@ func guard(configPath string, next func(http.ResponseWriter, *http.Request, Conf
 		}
 		_, password, ok := r.BasicAuth()
 		if !ok || !passwordOK(password, cfg.Docker.Password) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="containers", charset="UTF-8"`)
+			// The page asks for the password itself; a challenge on API calls
+			// would make the browser open its own login box over it.
+			if !strings.HasPrefix(r.URL.Path, "/api/") {
+				w.Header().Set("WWW-Authenticate", `Basic realm="containers", charset="UTF-8"`)
+			}
 			http.Error(w, "password required", http.StatusUnauthorized)
 			return
 		}
@@ -109,66 +114,8 @@ func guard(configPath string, next func(http.ResponseWriter, *http.Request, Conf
 	}
 }
 
-type Container struct {
-	Name, Service, State, Status string
-	look
-}
-
-// listContainers reports on the containers named in the config, and no others.
-func listContainers(ctx context.Context, cfg Config) ([]Container, error) {
-	var found []struct {
-		Names         []string
-		State, Status string
-	}
-	if err := (API{URL: cfg.Docker.Read}).get(ctx, "/containers/json?all=1", "", "", &found); err != nil {
-		return nil, err
-	}
-	var out []Container
-	for _, s := range cfg.Services {
-		if s.Container == "" {
-			continue
-		}
-		c := Container{Name: s.Container, Service: s.Name, State: "missing", Status: "Not found", look: lookFor(s)}
-		for _, f := range found {
-			for _, n := range f.Names {
-				if n == "/"+s.Container {
-					c.State, c.Status = f.State, f.Status
-				}
-			}
-		}
-		out = append(out, c)
-	}
-	return out, nil
-}
-
-func containersPage(w http.ResponseWriter, r *http.Request, cfg Config) {
-	list, err := listContainers(r.Context(), cfg)
-	var buf bytes.Buffer
-	if err == nil {
-		running := 0
-		for _, c := range list {
-			if c.State == "running" {
-				running++
-			}
-		}
-		err = pages.ExecuteTemplate(&buf, "containers.html", map[string]any{"Title": cfg.Title, "Containers": list, "Running": running})
-	}
-	if err != nil {
-		log.Printf("containers: %v", err)
-		message(w, http.StatusBadGateway, "Cannot list containers", "Check that the Docker proxies are running, then see the server log.", "/")
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	buf.WriteTo(w)
-}
-
 // Stopping can take a while, so this client waits longer than the widget one.
 var dockerClient = &http.Client{Timeout: 90 * time.Second}
-
-// allowed reports whether the config names this container.
-func allowed(cfg Config, name string) bool {
-	return name != "" && slices.ContainsFunc(cfg.Services, func(s Service) bool { return s.Container == name })
-}
 
 // control asks Docker to start or stop a container. Restart is a stop followed by
 // a start, so the control proxy needs no further permission.
@@ -191,7 +138,7 @@ func control(cfg Config, name, action string) error {
 
 func containerAction(w http.ResponseWriter, r *http.Request, cfg Config, started func()) {
 	name, action := r.PathValue("name"), r.PathValue("action")
-	if !allowed(cfg, name) || (action != "start" && action != "stop" && action != "restart") {
+	if (action != "start" && action != "stop" && action != "restart") || !exists(r.Context(), cfg, name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -201,7 +148,7 @@ func containerAction(w http.ResponseWriter, r *http.Request, cfg Config, started
 		if api {
 			http.Error(w, "Docker refused or did not answer. See the server log.", http.StatusBadGateway)
 		} else {
-			message(w, http.StatusBadGateway, "Could not "+action+" "+name, "Docker refused or did not answer. The server log has the reason.", "/containers")
+			message(w, http.StatusBadGateway, "Could not "+action+" "+name, "Docker refused or did not answer. The server log has the reason.", "/control")
 		}
 		return
 	}
@@ -213,29 +160,32 @@ func containerAction(w http.ResponseWriter, r *http.Request, cfg Config, started
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, "/containers", http.StatusSeeOther)
+	http.Redirect(w, r, "/control", http.StatusSeeOther)
 }
 
 func containerInfo(w http.ResponseWriter, r *http.Request, cfg Config) {
 	name := r.PathValue("name")
-	if !allowed(cfg, name) {
+	var c struct {
+		State struct{ Status string }
+	}
+	if !exists(r.Context(), cfg, name) || (API{URL: cfg.Docker.Read}).get(r.Context(), "/containers/"+url.PathEscape(name)+"/json", "", "", &c) != nil {
 		http.NotFound(w, r)
 		return
 	}
-	list, err := listContainers(r.Context(), cfg)
-	if err != nil {
-		log.Printf("containers: %v", err)
-		http.Error(w, "Cannot reach the Docker proxy.", http.StatusBadGateway)
-		return
+	var all []struct {
+		Names  []string
+		Status string
 	}
-	for _, c := range list {
-		if c.Name == name {
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]string{"state": c.State, "status": c.Status})
-			return
+	status := c.State.Status
+	if (API{URL: cfg.Docker.Read}).get(r.Context(), "/containers/json?all=1", "", "", &all) == nil {
+		for _, b := range all {
+			if len(b.Names) > 0 && b.Names[0] == "/"+name {
+				status = b.Status
+			}
 		}
 	}
-	http.NotFound(w, r)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"state": c.State.Status, "status": status})
 }
 
 var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -260,7 +210,7 @@ func plainLogs(raw []byte) string {
 // secrets, so this sits behind the same guard as the controls.
 func containerLogs(w http.ResponseWriter, r *http.Request, cfg Config) {
 	name := r.PathValue("name")
-	if !allowed(cfg, name) {
+	if !exists(r.Context(), cfg, name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -305,7 +255,12 @@ func containerRoutes(mux *http.ServeMux, configPath string, started func()) {
 	act := protect.Handler(guard(configPath, func(w http.ResponseWriter, r *http.Request, cfg Config) {
 		containerAction(w, r, cfg, started)
 	}))
-	mux.Handle("GET /containers", guard(configPath, containersPage))
+	mux.Handle("GET /containers", http.RedirectHandler("/control", http.StatusMovedPermanently))
+	mux.Handle("GET /control", controlPage(configPath))
+	mux.Handle("GET /api/control", lanOnly(configPath, controlList))
+	mux.Handle("GET /api/control/summary", lanOnly(configPath, controlSummary))
+	mux.Handle("POST /api/control/check", protect.Handler(lanOnly(configPath, controlCheck)))
+	mux.Handle("POST /api/containers/{name}/update", protect.Handler(guard(configPath, controlUpdate)))
 	mux.Handle("POST /containers/{name}/{action}", act)
 	mux.Handle("GET /api/containers/{name}", guard(configPath, containerInfo))
 	mux.Handle("GET /api/containers/{name}/logs", guard(configPath, containerLogs))

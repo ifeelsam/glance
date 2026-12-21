@@ -3,7 +3,9 @@
 
 ![Every app on one page, and what is broken. Demo data.](docs/screenshot.jpg)
 
-<p align="center"><img src="docs/phone.jpg" alt="At home, away, and playing a book, on a phone. Demo data." width="760"></p>
+<p align="center"><img src="docs/phone.jpg" alt="Home and the control center on a phone. Demo data." width="760"></p>
+
+![The control center. Demo data.](docs/control-center.jpg)
 
 ![The listening room. Demo data.](docs/listening-room.jpg)
 
@@ -79,15 +81,15 @@ If you would rather not run a script, or have no systemd: download
   press Enter. Typing a group name finds the whole group.
 - **Details:** the dots on a tile, or hold a tile on a phone. Uptime, outages,
   both links, and the container's controls and logs.
-- **Server** shows CPU, memory and disk. Click it for more, with memory per
-  container, or to turn stats off. Off means no fetching, remembered per browser.
+- **Server** shows how many containers run, updates waiting, and CPU, memory and
+  disk. It opens the control center, where you can also hide the stats.
 - Light or dark follows your system.
-- **Motion** only happens when something does: tiles fall into place on the
-  first visit of a session, lean toward the pointer, flood red from their logo when
-  an app dies, show a running ring while it restarts and throw confetti when it is
-  back. Opening an app grows its tile to fill the screen, and the book tile turns
-  into the listening room. Nothing loops on an idle page, and Reduce Motion turns
-  it all off. Press "Everything is up." for a wave.
+- **Motion** only happens when something does: an app that dies turns red from
+  its logo, a restart runs a ring round its tile, and opening an app grows its
+  tile to fill the screen. Nothing loops on an idle page, and Reduce Motion turns
+  it all off.
+- **Logos** for about a hundred self-hosted apps are bundled, from
+  [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0).
 - Logos match the service name. Override with `"icon"`: a bundled name from
   `static/icons`, or an image URL. Unknown apps get their initial. To bundle a
   new logo, drop an SVG or PNG in `static/icons` and rebuild.
@@ -104,7 +106,7 @@ If you would rather not run a script, or have no systemd: download
 | Immich | Photos, videos, storage | API key of an admin, with `server.statistics` |
 | Immich, `"photos": true` | A photo from this day in a past year | The key also needs `memory.read` and `asset.view` |
 | Jellyfin | How many are playing, library counts | Dashboard, API Keys |
-| Jellyfin, `"titles": true` | What is playing and how far along | Nothing more |
+| Jellyfin, `"titles": true` | What is playing, its artwork and how far along | Nothing more |
 | Server | CPU, memory, disks, network, temperature | Nothing. Linux only. Add mounts to `disks` |
 | Memory per container | RAM of every running container | `docker.read` and the read proxy below |
 
@@ -173,27 +175,57 @@ A note appears under the apps when a local URL uses a port its container does no
 publish, or a container with an open port is missing from the page. Containers on
 the host network publish no ports and are not checked.
 
-## Container controls
+## Control center
 
-Off until `docker.password` (10+ characters) is set. Then open the dashboard by
-the server's LAN IP and use an app's details, or "Manage containers" under Server. To
-open it by hostname instead, list the name: `"hosts": ["myserver"]`. Any username works. Only
-containers named in a service's `container` field are listed or controllable.
+The Server tile opens the control center: CPU with a live graph, memory, disk,
+and every container Docker runs, grouped by compose project, with its logo,
+state, CPU and memory. From there you can start, stop (press twice), restart,
+read logs and update. Containers are listed only at home, on the LAN.
 
-Start the two socket proxies on the server:
+Start the socket proxies on the server:
 
     docker compose -f docker-proxy.yml up -d
 
+Then set, in the config:
+
+- `docker.read`: listing, stats, logs and update checks.
+- `docker.control` and `docker.password` (10+ characters): start, stop, restart.
+  The page asks for the password once per tab.
+- `docker.update`, the third proxy (`http://127.0.0.1:2377`): updates. Optional.
+
+To open it by hostname instead of the LAN IP, list the name:
+`"hosts": ["myserver"]`.
+
+**Updates.** Glance asks Docker whether each image's registry has something
+newer, at most once a day and when you press Check again. Docker Hub limits
+anonymous lookups, so it does not check more often. Updating pulls the new image,
+then replaces the container with one made the same way: same name, volumes
+(anonymous ones too), ports, networks, environment and labels. Settings that
+came from the old image are dropped, so the new image's own apply. If the new
+container fails to start, or stops within five seconds, the old one is put back.
+The old image stays on disk until you prune it.
+
+Glance will not update:
+
+- its own Docker proxies,
+- a container whose network another one uses (`network_mode: container:`), such
+  as a VPN with a torrent client behind it: update those from a terminal,
+- images built locally or pinned to a digest.
+
+A container replaced this way works with `docker compose` as before, but compose
+may recreate it once more the next time you run `up`.
+
 Know the limits:
 
+- The update proxy can create containers, which is as good as root on the
+  server. Leave it out if that is not worth it to you.
 - Controls and logs are refused through the tunnel or any proxy, and for
   hostnames not listed in `docker.hosts`. List only names you control.
 - Logs can contain secrets. They need the same password.
 - That is plain HTTP, so the password is readable by someone sniffing your LAN.
   Do not reuse an important one.
 - The proxies listen on loopback without auth. Any process on the server,
-  including host-network containers, can start and stop containers through them,
-  and can read container details, environment variables included.
+  including host-network containers, can use them as they allow.
 - Stopping one container of a multi-container app (Immich) stops only that one.
   Leave Nextcloud AIO to its own admin panel.
 

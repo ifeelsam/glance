@@ -68,6 +68,37 @@ func onThisDay(a API, now func() time.Time) func(context.Context) (any, error) {
 	}
 }
 
+// Artwork the Jellyfin tile was told about, and nothing else.
+var arts struct {
+	sync.Mutex
+	ids map[string]bool
+}
+
+func offerArt(id string) {
+	arts.Lock()
+	defer arts.Unlock()
+	if arts.ids == nil || len(arts.ids) > 50 {
+		arts.ids = map[string]bool{}
+	}
+	arts.ids[id] = true
+}
+
+// artHandler passes the backdrop of what Jellyfin is playing.
+func artHandler(configPath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := loadConfig(configPath)
+		a, id := cfg.Widgets.Jellyfin, r.PathValue("id")
+		arts.Lock()
+		ok := arts.ids[id]
+		arts.Unlock()
+		if err != nil || !a.set() || !a.Titles || !ok {
+			http.NotFound(w, r)
+			return
+		}
+		passImage(w, r, strings.TrimRight(a.URL, "/")+"/Items/"+url.PathEscape(id)+"/Images/Backdrop?maxWidth=1280&quality=85", "Authorization", `MediaBrowser Token="`+a.Key+`"`)
+	}
+}
+
 // photoHandler passes an offered photo through, so the key stays on the server.
 func photoHandler(configPath string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

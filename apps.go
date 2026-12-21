@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -129,6 +130,8 @@ func jellyfin(a API) func(context.Context) ([]Stat, error) {
 		}
 		var sessions []struct {
 			NowPlayingItem *struct {
+				ID                             string `json:"Id"`
+				SeriesID                       string `json:"SeriesId"`
 				Name, SeriesName               string
 				IndexNumber, ParentIndexNumber int
 				RunTimeTicks                   float64
@@ -169,6 +172,11 @@ func jellyfin(a API) func(context.Context) ([]Stat, error) {
 				}
 			}
 			stats = append(stats, Stat{Label: "Title", Value: title}, Stat{Label: "Part", Value: part})
+			// The show's artwork rather than one episode's.
+			if art := cmp.Or(item.SeriesID, item.ID); itemID.MatchString(art) {
+				offerArt(art)
+				stats = append(stats, Stat{Label: "Art", Value: art})
+			}
 			if item.RunTimeTicks > 0 {
 				stats = append(stats, Stat{Label: "Progress", Value: fmt.Sprintf("%.0f", min(100, 100*sessions[first].PlayState.PositionTicks/item.RunTimeTicks))})
 			}

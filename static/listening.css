@@ -1,4 +1,5 @@
 /* The listening room: now playing, the year, the shelf, calendar and rhythm. */
+.titled { display: flex; align-items: center; gap: .75rem; }
 #room { display: grid; gap: var(--gap); grid-template-columns: repeat(6, minmax(0, 1fr)); }
 #room > .note { grid-column: 1 / -1; }
 .stage, .pane { min-width: 0; border-radius: var(--radius); background: var(--tile); }

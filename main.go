@@ -347,6 +347,7 @@ func main() {
 	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
 	mux.HandleFunc("GET /photos/{id}", photoHandler(*configPath))
+	mux.HandleFunc("GET /art/jellyfin/{id}", artHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
 	containerRoutes(mux, *configPath, monitor.expect)
 	playerRoutes(mux, *configPath, player)

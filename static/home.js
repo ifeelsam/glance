@@ -70,7 +70,7 @@
     jellyfin: stats => {
       const playing = value(stats, 'Playing now'), library = `${value(stats, 'Movies')} movies and ${value(stats, 'Series')} series`;
       const title = value(stats, 'Title');
-      if (title) return [title, '', value(stats, 'Part') || (playing === '1' ? 'Playing now' : `${playing} playing`), value(stats, 'Progress')];
+      if (title) return [title, '', value(stats, 'Part') || (playing === '1' ? 'Playing now' : `${playing} playing`), value(stats, 'Progress'), value(stats, 'Art')];
       return playing !== '0' ? [`${playing} playing`, '', library] : [value(stats, 'Movies'), 'movies', `and ${value(stats, 'Series')} series`];
     },
   };
@@ -84,9 +84,10 @@
     const key = off ? '' : JSON.stringify([d, photo]);
     if (open.dataset.key === key) return;
     open.dataset.key = key;
-    for (const old of open.querySelectorAll('.big, .book, .photo, .open > .bar, .when')) old.remove();
+    for (const old of open.querySelectorAll('.big, .book, .photo, .backdrop, .open > .bar, .when')) old.remove();
     words.hidden = false;
     app.classList.toggle('pictured', !!key && !!photo);
+    app.classList.remove('art');
     if (app.dataset.href !== undefined) open.href = app.dataset.href;
     if (!key) return;
     if (photo) {
@@ -104,12 +105,23 @@
       const b = d.books[0];
       if (!b) return;
       words.hidden = true;
-      open.prepend(el('span', { class: 'book' }, Home.cover(b), el('span', { class: 'facts' }, el('b', {}, b.title),
+      // The cover, blurred, fills the tile behind the sharp one.
+      const glow = el('img', { class: 'backdrop', src: `/covers/${encodeURIComponent(b.id)}`, alt: '' });
+      glow.addEventListener('load', () => app.classList.add('art'));
+      glow.addEventListener('error', () => glow.remove());
+      open.prepend(glow);
+      open.append(el('span', { class: 'book' }, Home.cover(b), el('span', { class: 'facts' }, el('b', {}, b.title),
         el('span', { class: 'line' }, el('span', {}, b.author), el('span', {}, b.progress ? `${hours(b.duration - b.current)} left` : hours(b.duration))), bar(b.progress * 100))));
       return;
     }
-    const [big, unit, small, progress] = tiles[kind](d);
+    const [big, unit, small, progress, art] = tiles[kind](d);
     open.prepend(el('span', { class: `big${big.length > 12 ? ' long' : ''}` }, big));
+    if (art) {
+      const image = el('img', { class: 'backdrop sharp', src: `/art/jellyfin/${encodeURIComponent(art)}`, alt: '' });
+      image.addEventListener('load', () => app.classList.add('art'));
+      image.addEventListener('error', () => image.remove());
+      open.prepend(image);
+    }
     if (progress !== undefined) open.append(bar(progress));
     words.querySelector('small').textContent = [unit, small].filter(Boolean).join(' ');
   }
@@ -241,65 +253,36 @@
     app.addEventListener('click', event => { if (held) { event.preventDefault(); held = false; } }, true);
   }
 
-  // ---------- Server: three numbers, more when opened, nothing when off ----------
-  const server = $('server'), panel = $('panel'), figures = server.querySelector('.figures');
-  let stops = [], vitals = null, memory = null;
-  const hot = p => p >= 90;
-
-  function drawServer() {
-    const v = vitals, open = !panel.hidden;
-    if (store.get('stats-off')) return figures.replaceChildren(el('span', {}, 'Stats are off'));
-    if (!v) return;
-    const disks = v.disks.map(d => ({ ...d, p: d.used / (d.total || 1) * 100 })), worst = Math.max(0, ...disks.map(d => d.p));
-    const ram = v.memUsed / v.memTotal * 100;
-    figures.replaceChildren(...[['CPU', v.cpu], ['Memory', ram], ['Disk', worst]].map(([name, p]) =>
-      el('span', {}, name, el('b', { class: hot(p) ? 'high' : undefined }, percent(p)))));
-    if (!open) return;
-
-    const stat = (name, big, note, p, limit = 90) => el('div', { class: `stat${p >= limit ? ' hot' : ''}` },
-      el('div', { class: 'line' }, el('span', {}, name), el('span', {}, note)), el('b', {}, big), bar(p));
-    const controls = page.controls === 'true' && el('a', { class: 'textual', href: '/containers' }, 'Manage containers');
-    const off = el('button', { type: 'button', class: 'textual' }, 'Turn off stats');
-    off.addEventListener('click', () => { store.set('stats-off', '1'); toggle(false); });
-    const focused = panel.contains(document.activeElement) && document.activeElement.textContent;
-    panel.replaceChildren(
-      el('div', { class: 'stats' },
-        stat('CPU', percent(v.cpu), plural(v.cores.length, 'core'), v.cpu),
-        stat('Memory', bytes(v.memUsed), `of ${bytes(v.memTotal)}`, ram),
-        ...disks.map(d => stat(d.path === '/' ? 'Disk' : d.path, `${bytes(d.total - d.used)} free`, `of ${bytes(d.total)}`, d.p)),
-        v.temp ? stat('Hottest sensor', `${Math.round(v.temp)}°`, 'alert at 85°', v.temp, 85) : null),
-      memory?.length ? el('ul', { class: 'memory', 'aria-label': 'Memory by container' }, ...memory.slice(0, 7).map(c =>
-        el('li', {}, el('span', {}, c.name), bar(c.bytes / memory[0].bytes * 100), el('span', {}, bytes(c.bytes))))) : '',
-      el('footer', {},
-        el('p', {}, `On for ${span(v.uptime)}. Network: ${bytes(v.rx)}/s in, ${bytes(v.tx)}/s out.`,
-          matchMedia('(hover: none)').matches ? ' Hold an app for its uptime, logs and controls.' : ''), controls, off));
-    if (focused) [...panel.querySelectorAll('a, button')].find(x => x.textContent === focused)?.focus();
+  // ---------- Server: fills what is left of the last row ----------
+  const grid = document.querySelector('.apps'), serverTile = grid.querySelector('.server');
+  function fit() {
+    if (!serverTile) return;
+    serverTile.style.gridColumn = '';
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0, cell = (grid.clientWidth - gap * (cols - 1)) / cols;
+    const others = [...grid.querySelectorAll('.app[data-name]')];
+    if (!others.length || cols < 2) return;
+    const last = Math.max(...others.map(a => a.offsetTop));
+    let used = 0;
+    for (const a of others) if (a.offsetTop <= last && a.offsetTop + a.offsetHeight > last) used += Math.round((a.offsetWidth + gap) / (cell + gap));
+    const free = cols - (used % cols);
+    serverTile.style.gridColumn = `span ${free === 0 || free === cols ? cols : free}`;
   }
+  fit();
+  let fitting = 0;
+  addEventListener('resize', () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fit); });
 
-  // Closed, it looks every 20 seconds. Open, every 5, and asks Docker too.
-  function watch() {
-    for (const stop of stops) stop();
-    stops = [];
-    drawServer();
-    if (store.get('stats-off')) return;
-    stops.push(poll('/widgets/system', panel.hidden ? 20 : 5, v => { vitals = v; drawServer(); },
-      answered => {
-        vitals = null;
-        figures.replaceChildren(...(answered ? ['No stats, see the log'] : ['CPU', 'Memory', 'Disk']).map(name => el('span', {}, name, answered ? '' : el('b', {}, '–'))));
-      }));
-    if (!panel.hidden && page.memory === 'true') stops.push(poll('/widgets/memory', 20, m => { memory = m.filter(c => c.bytes > 0); drawServer(); }));
-  }
-  function toggle(open) {
-    panel.hidden = !open;
-    server.setAttribute('aria-expanded', String(open));
-    watch();
-    if (open) panel.scrollIntoView({ block: 'nearest' });
-  }
-  server.addEventListener('click', () => {
-    if (store.get('stats-off')) { store.set('stats-off', null); return toggle(false); }
-    toggle(panel.hidden);
-  });
-  watch();
+  // ---------- Server: a way into the control center, with three numbers ----------
+  const figures = $('figures'), fleet = $('fleet');
+  if (store.get('stats-off')) figures.hidden = true;
+  else poll('/widgets/system', 20, v => {
+    const worst = Math.max(0, ...v.disks.map(d => d.used / (d.total || 1) * 100));
+    figures.replaceChildren(...[['CPU', v.cpu], ['Memory', v.memUsed / v.memTotal * 100], ['Disk', worst]].map(([name, p]) =>
+      el('span', { class: `figure${p >= 90 ? ' high' : ''}` }, el('span', {}, name), el('b', {}, percent(p)), bar(p))));
+  }, answered => { if (answered) figures.replaceChildren(el('span', { class: 'note' }, 'No stats, see the log')); });
+  if (page.docker === 'true') poll('/api/control/summary', 30, s => {
+    fleet.replaceChildren(el('b', {}, `${s.running} running`), s.updates ? el('span', { class: 'badge' }, plural(s.updates, 'update')) : '');
+  }, () => { fleet.replaceChildren(el('b', {}, 'Server')); });
 
   // ---------- Setup check: shown only when there is something to fix ----------
   if (local && page.memory === 'true') poll('/widgets/setup', 300, setup => {

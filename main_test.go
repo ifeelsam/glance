@@ -109,7 +109,7 @@ func TestPages(t *testing.T) {
 		t.Fatalf("away: %s", body)
 	}
 	// Every file a page asks for must exist, or it 404s on each load.
-	for _, name := range []string{"index.html", "listening.html", "ui.html", "containers.html", "message.html", "static/app.css", "static/listening.css"} {
+	for _, name := range []string{"index.html", "listening.html", "ui.html", "control.html", "message.html", "static/app.css", "static/listening.css"} {
 		b, err := files.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
