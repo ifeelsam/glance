@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "head"}}
+<title>Requests, {{.Title}}</title>
+<link rel="stylesheet" href="{{asset "requests.css"}}">
+<script src="{{asset "requests.js"}}" defer blocking="render"></script>
+<script src="{{asset "motion.js"}}" defer blocking="render"></script>
+</head>
+<body>
+{{template "sprite"}}
+<div class="wrap">
+<header class="top">
+  <div class="titled">{{template "mark"}}<h1>Requests</h1></div>
+  <div class="links">
+    {{if .App}}<a class="btn" href="{{.App}}">Open Jellyseerr</a>{{end}}
+    <a class="btn" href="/"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>All apps</a>
+  </div>
+</header>
+<main id="desk" data-app="{{.App}}"><p class="note">Getting your requests.</p></main>
+</div>
+</body>
+</html>

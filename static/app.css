@@ -16,6 +16,7 @@
   --ochre: #e6b877; --on-ochre: #2a1a05; --ochre-track: #c4924e;
   --blue: #93b9ff; --on-blue: #0a1f45;
   --violet: #bda9f8; --on-violet: #221247;
+  --mint: #9fd9bd; --on-mint: #08301f;
   --radius: 18px; --gap: 12px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -111,6 +112,7 @@ small { font-size: .875rem; }
 .live { overflow: hidden; box-shadow: none; }
 .live.immich { background: linear-gradient(150deg, #a9c8ff, var(--blue) 60%, #7ea6f5); color: var(--on-blue); }
 .live.jellyfin { background: linear-gradient(140deg, #c9b6ff, var(--violet) 55%, #8fc4f0); color: var(--on-violet); }
+.live.jellyseerr { background: linear-gradient(140deg, #cdeedd, var(--mint) 55%, #86c9d8); color: var(--on-mint); }
 .live.audiobookshelf { grid-row: span 2; background: linear-gradient(160deg, #f0c98e, var(--ochre)); color: var(--on-ochre); }
 /* Artwork behind a live tile: the book cover blurred, or what Jellyfin is playing. */
 .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; }

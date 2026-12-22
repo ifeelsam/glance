@@ -52,6 +52,30 @@ Home.cover = (book, cls = '') => {
   return image;
 };
 
+// Tints a node with the colour of a picture, weighting vivid pixels, so a page
+// can take its mood from a cover or poster. Pictures are only read once.
+{
+  const seen = new Map();
+  Home.tint = (src, node, property) => {
+    if (seen.has(src)) return node.style.setProperty(property, seen.get(src));
+    const image = new Image();
+    image.addEventListener('load', () => {
+      const canvas = Home.el('canvas', { width: 16, height: 16 }), pen = canvas.getContext('2d', { willReadFrequently: true });
+      pen.drawImage(image, 0, 0, 16, 16);
+      const data = pen.getImageData(0, 0, 16, 16).data;
+      let r = 0, g = 0, b = 0, total = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const weight = (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])) ** 2 + 40;
+        r += data[i] * weight; g += data[i + 1] * weight; b += data[i + 2] * weight; total += weight;
+      }
+      const colour = `rgb(${Math.round(r / total)} ${Math.round(g / total)} ${Math.round(b / total)})`;
+      seen.set(src, colour);
+      node.style.setProperty(property, colour);
+    });
+    image.src = src;
+  };
+}
+
 // Fetches now and then every so many seconds, but only while the page is seen.
 // draw is called when the answer changes, failed with whether the server itself
 // answered (with an error). Returns a stop function.

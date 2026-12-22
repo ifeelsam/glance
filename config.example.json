@@ -6,7 +6,8 @@
   "widgets": {
     "audiobookshelf": { "url": "http://localhost:13378", "key": "", "player": false },
     "immich": { "url": "http://localhost:2283", "key": "", "photos": false },
-    "jellyfin": { "url": "http://localhost:8096", "key": "", "titles": false }
+    "jellyfin": { "url": "http://localhost:8096", "key": "", "titles": false },
+    "jellyseerr": { "url": "http://localhost:5055", "key": "", "titles": false }
   },
   "services": [
     {"name": "Jellyfin", "group": "Media", "local": "http://192.168.1.10:8096", "public": "https://jellyfin.example.com", "container": "jellyfin"},

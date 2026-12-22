@@ -30,7 +30,7 @@
   <ul class="apps">
   {{range .Links}}
     <li class="app{{if .Live}} live {{.Live}}{{end}}{{if not .URL}} shut{{end}}" style="--brand: {{.Brand}}" data-name="{{.Name}}" data-app="{{.App}}" data-group="{{.Group}}" data-live="{{.Live}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}">
-      <a class="open"{{if eq .Live "audiobookshelf"}} href="/listening"{{else if .URL}} href="{{.URL}}"{{end}}>{{template "logo" .}}<span class="words"><strong>{{.Name}}</strong><small>{{if not .URL}}Only at home{{end}}</small></span></a>
+      <a class="open"{{if eq .Live "audiobookshelf"}} href="/listening"{{else if eq .Live "jellyseerr"}} href="/requests"{{else if .URL}} href="{{.URL}}"{{end}}>{{template "logo" .}}<span class="words"><strong>{{.Name}}</strong><small>{{if not .URL}}Only at home{{end}}</small></span></a>
       <button type="button" class="more" aria-label="Details for {{.Name}}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
     </li>
   {{else}}

@@ -14,26 +14,7 @@
   const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
 
-  // The most saturated-weighted average colour of a cover, to tint the room.
-  const colours = new Map();
-  function tint(id, node, property) {
-    if (colours.has(id)) return node.style.setProperty(property, colours.get(id));
-    const image = new Image();
-    image.addEventListener('load', () => {
-      const canvas = el('canvas', { width: 16, height: 16 }), pen = canvas.getContext('2d', { willReadFrequently: true });
-      pen.drawImage(image, 0, 0, 16, 16);
-      const data = pen.getImageData(0, 0, 16, 16).data;
-      let r = 0, g = 0, b = 0, total = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const weight = (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])) ** 2 + 40;
-        r += data[i] * weight; g += data[i + 1] * weight; b += data[i + 2] * weight; total += weight;
-      }
-      const colour = `rgb(${Math.round(r / total)} ${Math.round(g / total)} ${Math.round(b / total)})`;
-      colours.set(id, colour);
-      node.style.setProperty(property, colour);
-    });
-    image.src = cover(id);
-  }
+  const tint = (id, node, property) => Home.tint(cover(id), node, property);
 
   const art = (book, cls) => Home.cover(book, cls);
 

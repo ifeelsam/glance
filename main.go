@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -36,6 +37,7 @@ type Config struct {
 		Audiobookshelf API `json:"audiobookshelf"`
 		Immich         API `json:"immich"`
 		Jellyfin       API `json:"jellyfin"`
+		Jellyseerr     API `json:"jellyseerr"`
 	} `json:"widgets"`
 	Docker Docker `json:"docker"`
 	// Disks are mount points shown in the server room; "/" by default.
@@ -75,6 +77,9 @@ func loadConfig(path string) (Config, error) {
 	return c, nil
 }
 
+// sameAPI names the apps that Jellyseerr's widget also serves.
+var sameAPI = map[string]string{"seerr": "jellyseerr", "overseerr": "jellyseerr"}
+
 // links keeps config order. At home a missing local URL falls back to public;
 // away, a service with no public URL is listed without a link. live holds the
 // widgets that are set up.
@@ -86,9 +91,10 @@ func links(services []Service, local bool, live map[string]bool) []Link {
 			url = s.Local
 		}
 		l := Link{Name: s.Name, URL: url, Group: s.Group, Local: s.Local, Public: s.Public, Container: s.Container, look: lookFor(s)}
-		if live[l.App] {
-			l.Live = l.App
-			live[l.App] = false // a second copy of an app stays a plain tile
+		kind := cmp.Or(sameAPI[l.App], l.App)
+		if live[kind] {
+			l.Live = kind
+			live[kind] = false // a second copy of an app stays a plain tile
 		}
 		out = append(out, l)
 	}
@@ -289,6 +295,25 @@ func listeningPage(configPath string, home *atomic.Pointer[[]netip.Addr]) http.H
 	}
 }
 
+// requestsPage is the request desk, opened from the Jellyseerr tile.
+func requestsPage(configPath string, home *atomic.Pointer[[]netip.Addr]) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, local, _ := where(r, home)
+		cfg, err := loadConfig(configPath)
+		if err == nil && !cfg.Widgets.Jellyseerr.set() {
+			message(w, http.StatusNotFound, "The request desk is not set up", "Add the url and key of your Jellyseerr to widgets in the config file.", "/")
+			return
+		}
+		app := ""
+		for _, l := range links(cfg.Services, local, cfg.live()) {
+			if l.Live == "jellyseerr" {
+				app = l.URL
+			}
+		}
+		render(w, "requests.html", map[string]any{"Title": cfg.Title, "App": app}, err)
+	}
+}
+
 // netHandler tells an already open page which links it should be showing, so a
 // phone that leaves the house does not keep the LAN ones.
 func netHandler(home *atomic.Pointer[[]netip.Addr]) http.HandlerFunc {
@@ -342,12 +367,14 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", handler(*configPath, home, monitor))
 	mux.HandleFunc("GET /listening", listeningPage(*configPath, home))
+	mux.HandleFunc("GET /requests", requestsPage(*configPath, home))
 	mux.HandleFunc("GET /net", netHandler(home))
 	mux.Handle("GET /static/", staticHandler())
 	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
 	mux.HandleFunc("GET /photos/{id}", photoHandler(*configPath))
 	mux.HandleFunc("GET /art/jellyfin/{id}", artHandler(*configPath))
+	mux.HandleFunc("GET /tmdb/{size}/{file}", tmdbHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
 	containerRoutes(mux, *configPath, monitor.expect)
 	playerRoutes(mux, *configPath, player)

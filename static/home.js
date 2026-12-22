@@ -70,10 +70,20 @@
     jellyfin: stats => {
       const playing = value(stats, 'Playing now'), library = `${value(stats, 'Movies')} movies and ${value(stats, 'Series')} series`;
       const title = value(stats, 'Title');
-      if (title) return [title, '', value(stats, 'Part') || (playing === '1' ? 'Playing now' : `${playing} playing`), value(stats, 'Progress'), value(stats, 'Art')];
+      const art = value(stats, 'Art') && `/art/jellyfin/${encodeURIComponent(value(stats, 'Art'))}`;
+      if (title) return [title, '', value(stats, 'Part') || (playing === '1' ? 'Playing now' : `${playing} playing`), value(stats, 'Progress'), art];
       const latest = value(stats, 'Latest');
-      if (latest) return [latest, '', 'Just added', undefined, value(stats, 'Art')];
+      if (latest) return [latest, '', 'Just added', undefined, art];
       return playing !== '0' ? [`${playing} playing`, '', library] : [value(stats, 'Movies'), 'movies', `and ${value(stats, 'Series')} series`];
+    },
+    // Requests: what waits for a decision, else what is on the way, else the total.
+    jellyseerr: stats => {
+      const waiting = Number(value(stats, 'Waiting')), moving = Number(value(stats, 'On the way')), title = value(stats, 'Title');
+      const art = value(stats, 'Art') && `/tmdb/w780/${encodeURIComponent(value(stats, 'Art'))}`;
+      const more = n => title && n > 1 ? `${title} and ${n - 1} more` : title;
+      if (waiting) return [`${waiting} waiting`, '', more(waiting) || 'for your approval', undefined, art];
+      if (moving) return [`${moving} on the way`, '', more(moving) || 'being fetched', undefined, art];
+      return [value(stats, 'Requests'), 'requests', `${value(stats, 'Movies')} movies, ${value(stats, 'Shows')} shows`, undefined, art];
     },
   };
 
@@ -119,7 +129,7 @@
     const [big, unit, small, progress, art] = tiles[kind](d);
     open.prepend(el('span', { class: `big${big.length > 12 ? ' long' : ''}` }, big));
     if (art) {
-      const image = el('img', { class: 'backdrop sharp', src: `/art/jellyfin/${encodeURIComponent(art)}`, alt: '' });
+      const image = el('img', { class: 'backdrop sharp', src: art, alt: '' });
       image.addEventListener('load', () => app.classList.add('art'));
       image.addEventListener('error', () => image.remove());
       open.prepend(image);

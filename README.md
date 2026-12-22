@@ -9,6 +9,8 @@
 
 ![The listening room. Demo data.](docs/listening-room.jpg)
 
+![The request desk. Demo data.](docs/requests.jpg)
+
 A home screen for self-hosted apps. Links switch between local and public
 URLs per visitor, broken apps stand out, and you can restart them from the page.
 
@@ -72,8 +74,8 @@ If you would rather not run a script, or have no systemd: download
 
 - **The sentence** at the top says what is broken, what is starting again, and
   when the server itself cannot be reached. Healthy apps show no status.
-- **Tiles** follow the order of your config. Audiobookshelf, Immich and Jellyfin
-  get a bigger tile with live numbers once you give them a key.
+- **Tiles** follow the order of your config. Audiobookshelf, Immich, Jellyfin and
+  Jellyseerr get a bigger tile with live numbers once you give them a key.
 - **Home and Away** are picked for you. Click the other one to override it, and
   click back to return to automatic. An open page checks again when you return to
   it, so a phone that left the house does not keep the local links.
@@ -107,13 +109,29 @@ If you would rather not run a script, or have no systemd: download
 | Immich, `"photos": true` | A photo from this day in a past year | The key also needs `memory.read` and `asset.view` |
 | Jellyfin | How many are playing, library counts | Dashboard, API Keys |
 | Jellyfin, `"titles": true` | What is playing, its artwork and how far along | Nothing more |
+| Jellyseerr (or Overseerr, Seerr) | Requests waiting, on the way, and in the library. Opens the request desk | An admin's API key: Settings, General |
+| Jellyseerr, `"titles": true` | Titles, posters and who asked, on the tile and the desk | Nothing more |
 | Server | CPU, memory, disks, network, temperature | Nothing. Linux only. Add mounts to `disks` |
 | Memory per container | RAM of every running container | `docker.read` and the read proxy below |
 
 `photos` and `titles` are off by default, because anyone who can open the page sees
-them. Photos are the key owner's own Immich memories: only timeline pictures, never
+them. For Jellyseerr that includes the names of the people who ask. Photos are the key owner's own Immich memories: only timeline pictures, never
 archived or locked ones, and the page can fetch no others. On days without any, the
 tile shows the counts.
+
+### The request desk
+
+The Jellyseerr tile shows what waits for a decision, or what is on the way, or the
+total, and opens `/requests`: the request that needs you first (with the others
+stacked behind it), the counts, a wall of posters you can filter, requests per
+week for twelve weeks, who asks the most, and what is trending, marked with what
+you already have. It is read only: to approve or decline, use the buttons on the
+lead, which open Jellyseerr's own list. Without `"titles": true` you get the numbers
+and the weekly chart, nothing that names a title or a person.
+
+Posters come from TMDB's public image host. Your server fetches them, so your
+browser never contacts TMDB, and only pictures the page was just told about can be
+fetched. The key needs to be an admin's so the list of people can be read.
 
 Up/down checks run from the server against each service's local URL (public if
 there is none), cached for 20 seconds. Any answer below HTTP 500 counts as up.

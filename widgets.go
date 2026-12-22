@@ -37,6 +37,7 @@ func (c Config) live() map[string]bool {
 		"audiobookshelf": c.Widgets.Audiobookshelf.set(),
 		"immich":         c.Widgets.Immich.set(),
 		"jellyfin":       c.Widgets.Jellyfin.set(),
+		"jellyseerr":     c.Widgets.Jellyseerr.set(),
 	}
 }
 
@@ -60,6 +61,9 @@ func widgets(c Config, m *Monitor) []widget {
 	}
 	if a := c.Widgets.Jellyfin; a.set() {
 		list = append(list, widget{"jellyfin", plain(jellyfin(a))})
+	}
+	if a := c.Widgets.Jellyseerr; a.set() {
+		list = append(list, widget{"jellyseerr", plain(seerrTile(a))}, widget{"requests", seerrRequests(a)})
 	}
 	return list
 }

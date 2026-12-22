@@ -122,7 +122,9 @@ func passImage(w http.ResponseWriter, r *http.Request, target, header, value str
 		http.NotFound(w, r)
 		return
 	}
-	req.Header.Set(header, value)
+	if header != "" {
+		req.Header.Set(header, value)
+	}
 	res, err := apiClient.Do(req)
 	if err != nil {
 		if r.Context().Err() == nil { // not just a visitor who left

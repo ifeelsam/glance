@@ -21,7 +21,8 @@ type API struct {
 	Player bool `json:"player"`
 	// Photos shows pictures from this day in past years. Only Immich uses it.
 	Photos bool `json:"photos"`
-	// Titles names what is playing. Only Jellyfin uses it.
+	// Titles names what people watch or request, with pictures. Only Jellyfin and
+	// Jellyseerr use it.
 	Titles bool `json:"titles"`
 }
 
