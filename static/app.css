@@ -149,7 +149,7 @@ small { font-size: .875rem; }
 .fleet { display: flex; align-items: center; gap: .75rem; font-size: 1.5rem; }
 .fleet b { font-weight: 700; }
 .badge { padding: .2rem .7rem; border-radius: 1rem; background: var(--blue); color: var(--on-blue); font-size: .875rem; font-weight: 600; }
-.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; font-size: .875rem; }
+.figures { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; font-size: .875rem; }
 .figure { display: grid; grid-template-columns: 1fr auto; gap: 5px 6px; color: var(--dim); }
 .figure b { color: var(--text); font-variant-numeric: tabular-nums; }
 .figure .bar { grid-column: 1 / -1; height: 5px; }

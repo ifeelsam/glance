@@ -19,8 +19,10 @@
   <div class="vital cpu"><span class="what">CPU</span><b id="v-cpu">–</b><svg class="spark" id="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><small id="v-cpu-note"></small></div>
   <div class="vital"><span class="what">Memory</span><b id="v-mem">–</b><span class="bar"><i id="v-mem-bar"></i></span><small id="v-mem-note"></small></div>
   <div class="vital"><span class="what">Disk</span><b id="v-disk">–</b><span class="bar"><i id="v-disk-bar"></i></span><small id="v-disk-note"></small></div>
-  <div class="vital"><span class="what">Server</span><b id="v-up">–</b><small id="v-net"></small><small id="v-temp"></small></div>
+  <div class="vital"><span class="what">Server</span><b id="v-up">–</b><small id="v-net"></small></div>
 </section>
+
+<section class="temps" id="temps" aria-label="Temperatures" hidden></section>
 
 {{if not .Docker}}
 <section class="note-box"><h2>Containers will show up here</h2><p>Start the Docker proxies from <code>docker-proxy.yml</code> and set <code>docker.read</code> in your config file, then reload.</p></section>

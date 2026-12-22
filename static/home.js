@@ -289,8 +289,13 @@
   if (store.get('stats-off')) figures.hidden = true;
   else poll('/widgets/system', 20, v => {
     const worst = Math.max(0, ...v.disks.map(d => d.used / (d.total || 1) * 100));
-    figures.replaceChildren(...[['CPU', v.cpu], ['Memory', v.memUsed / v.memTotal * 100], ['Disk', worst]].map(([name, p]) =>
-      el('span', { class: `figure${p >= 90 ? ' high' : ''}` }, el('span', {}, name), el('b', {}, percent(p)), bar(p))));
+    const rows = [['CPU', v.cpu, percent(v.cpu)], ['Memory', v.memUsed / v.memTotal * 100], ['Disk', worst]];
+    // The sensor closest to its own limit, so a hot drive is not hidden by a cool CPU.
+    const hot = (v.temps || []).map(s => ({ ...s, ratio: s.c / (s.limit || 85) })).sort((a, b) => b.ratio - a.ratio)[0];
+    if (hot) rows.push(['Temp', hot.ratio * 100, `${Math.round(hot.c)}°`, hot.ratio >= .85]);
+    figures.replaceChildren(...rows.map(([name, p, text, high]) =>
+      el('span', { class: `figure${(high ?? p >= 90) ? ' high' : ''}` }, el('span', {}, name), el('b', {}, text || percent(p)), bar(p))));
+    figures.dataset.n = rows.length;
   }, answered => { if (answered) figures.replaceChildren(el('span', { class: 'note' }, 'No stats, see the log')); });
   if (page.docker === 'true') poll('/api/control/summary', 30, s => {
     fleet.replaceChildren(el('b', {}, `${s.running} running`), s.updates ? el('span', { class: 'badge' }, plural(s.updates, 'update')) : '');

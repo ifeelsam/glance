@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -89,5 +91,36 @@ func TestStatus(t *testing.T) {
 	})
 	if !got[0].Up || got[0].Public != "up" || !got[1].Up || got[1].Public != "down" {
 		t.Fatalf("public links: %+v", got)
+	}
+}
+
+func TestSensors(t *testing.T) {
+	root := t.TempDir()
+	chip := func(dir, name string, files map[string]string) {
+		d := filepath.Join(root, dir)
+		os.MkdirAll(d, 0o755)
+		files["name"] = name
+		for f, body := range files {
+			os.WriteFile(filepath.Join(d, f), []byte(body+"\n"), 0o644)
+		}
+	}
+	chip("hwmon0", "coretemp", map[string]string{"temp1_label": "Package id 0", "temp1_input": "55000", "temp1_crit": "100000", "temp2_label": "Core 0", "temp2_input": "71000"})
+	chip("hwmon1", "nvme", map[string]string{"temp1_label": "Composite", "temp1_input": "41850", "temp1_crit": "84850", "temp2_label": "Sensor 1", "temp2_input": "60000"})
+	chip("hwmon2", "nvme", map[string]string{"temp1_label": "Composite", "temp1_input": "38000"})
+	chip("hwmon10", "iwlwifi_1", map[string]string{"temp1_input": "0"}) // nothing wired up
+	chip("hwmon11", "fancy_chip", map[string]string{"temp1_input": "47000", "temp1_max": "90000"})
+	chip("hwmon12", "", map[string]string{"temp1_input": "40000"}) // nameless chips are skipped
+	got := sensors(root)
+	want := []Sensor{{"CPU", 55, 100}, {"NVMe", 41.85, 84.85}, {"NVMe 2", 38, 0}, {"Fancy chip", 47, 90}}
+	if len(got) != len(want) {
+		t.Fatalf("%+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if len(sensors(filepath.Join(root, "nowhere"))) != 0 {
+		t.Error("no chips means no sensors")
 	}
 }

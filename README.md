@@ -83,8 +83,9 @@ If you would rather not run a script, or have no systemd: download
   press Enter. Typing a group name finds the whole group.
 - **Details:** the dots on a tile, or hold a tile on a phone. Uptime, outages,
   both links, and the container's controls and logs.
-- **Server** shows how many containers run, updates waiting, and CPU, memory and
-  disk. It opens the control center, where you can also hide the stats.
+- **Server** shows how many containers run, updates waiting, and CPU, memory, disk
+  and the hottest temperature. It opens the control center, where you can also hide
+  the stats.
 - Light or dark follows your system.
 - **Motion** only happens when something does: an app that dies turns red from
   its logo, a restart runs a ring round its tile, and opening an app grows its
@@ -111,7 +112,7 @@ If you would rather not run a script, or have no systemd: download
 | Jellyfin, `"titles": true` | What is playing, its artwork and how far along | Nothing more |
 | Jellyseerr (or Overseerr, Seerr) | Requests waiting, on the way, and in the library. Opens the request desk | An admin's API key: Settings, General |
 | Jellyseerr, `"titles": true` | Titles, posters and who asked, on the tile and the desk | Nothing more |
-| Server | CPU, memory, disks, network, temperature | Nothing. Linux only. Add mounts to `disks` |
+| Server | CPU, memory, disks, network, a temperature gauge per chip | Nothing. Linux only. Add mounts to `disks` |
 | Memory per container | RAM of every running container | `docker.read` and the read proxy below |
 
 `photos` and `titles` are off by default, because anyone who can open the page sees
@@ -195,8 +196,10 @@ the host network publish no ports and are not checked.
 
 ## Control center
 
-The Server tile opens the control center: CPU with a live graph, memory, disk,
-and every container Docker runs, grouped by compose project, with its logo,
+The Server tile opens the control center: CPU with a live graph, memory, disk, a
+gauge for each temperature sensor (CPU, NVMe drives, GPU and so on, filled up to the
+limit the chip reports, with the word Cool, Warm or Hot beside the colour), and
+every container Docker runs, grouped by compose project, with its logo,
 state, CPU and memory. From there you can start, stop (press twice), restart,
 read logs and update. Containers are listed only at home, on the LAN.
 
@@ -209,7 +212,8 @@ Then set, in the config:
 - `docker.read`: listing, stats, logs and update checks.
 - `docker.control` and `docker.password` (10+ characters): start, stop, restart.
   The page asks for the password once per tab.
-- `docker.update`, the third proxy (`http://127.0.0.1:2377`): updates. Optional.
+- `docker.update`, the third proxy (`http://127.0.0.1:2377`): updates. Optional. While
+  it is empty the Update buttons still show, and pressing one lists the steps.
 
 To open it by hostname instead of the LAN IP, list the name:
 `"hosts": ["myserver"]`.

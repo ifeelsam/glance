@@ -31,6 +31,7 @@ type Vitals struct {
 	Rx        float64   `json:"rx"`   // bytes per second
 	Tx        float64   `json:"tx"`   // bytes per second
 	Temp      float64   `json:"temp"` // hottest sensor in °C, 0 if none
+	Temps     []Sensor  `json:"temps"`
 	Load      []string  `json:"load"`
 	Uptime    float64   `json:"uptime"` // seconds
 }
@@ -116,6 +117,94 @@ func diskUsage(path string) (Disk, error) {
 	return Disk{path, used, used + uint64(s.Bavail)*size}, nil
 }
 
+// Sensor is one temperature worth watching.
+type Sensor struct {
+	Label string  `json:"label"`
+	C     float64 `json:"c"`
+	Limit float64 `json:"limit,omitempty"` // where the chip says it is too hot, 0 if it does not say
+}
+
+// chips says how to name the temperature chips the kernel knows about, and which
+// reading stands for the chip: the first label that starts with one of pick, else
+// the hottest. A CPU has a reading per core and one for the whole package.
+var chips = map[string]struct {
+	label string
+	pick  []string
+}{
+	"coretemp": {"CPU", []string{"Package"}}, "k10temp": {"CPU", []string{"Tctl", "Tdie"}}, "zenpower": {"CPU", []string{"Tdie", "Tctl"}},
+	"cpu_thermal": {"CPU", nil}, "cpu-thermal": {"CPU", nil}, "x86_pkg_temp": {"CPU", nil}, "soc_thermal": {"CPU", nil},
+	"nvme": {"NVMe", []string{"Composite"}}, "drivetemp": {"Drive", nil},
+	"amdgpu": {"GPU", []string{"edge"}}, "radeon": {"GPU", nil}, "nouveau": {"GPU", nil},
+	"acpitz": {"Board", nil}, "pch_skylake": {"Chipset", nil}, "pch_cannonlake": {"Chipset", nil},
+}
+
+// sensors reads the chips under dir (/sys/class/hwmon): one entry per chip, in a
+// steady order, named so a person knows what is hot.
+func sensors(dir string) []Sensor {
+	out := []Sensor{}
+	seen := map[string]int{}
+	paths, _ := filepath.Glob(filepath.Join(dir, "hwmon*"))
+	sort.Slice(paths, func(i, j int) bool { // hwmon2 before hwmon10
+		a, b := strings.TrimPrefix(filepath.Base(paths[i]), "hwmon"), strings.TrimPrefix(filepath.Base(paths[j]), "hwmon")
+		x, _ := strconv.Atoi(a)
+		y, _ := strconv.Atoi(b)
+		return x < y
+	})
+	num := func(path string) float64 {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return 0
+		}
+		n, _ := strconv.ParseFloat(strings.TrimSpace(string(b)), 64)
+		return n / 1000
+	}
+	text := func(path string) string {
+		b, _ := os.ReadFile(path)
+		return strings.TrimSpace(string(b))
+	}
+	for _, chip := range paths {
+		name := text(filepath.Join(chip, "name"))
+		info, known := chips[name]
+		if !known {
+			if name == "" {
+				continue
+			}
+			info.label = strings.ToUpper(name[:1]) + strings.ReplaceAll(name[1:], "_", " ")
+		}
+		var best Sensor
+		var picked, found bool
+		inputs, _ := filepath.Glob(filepath.Join(chip, "temp*_input"))
+		for _, in := range inputs {
+			c := num(in)
+			if c <= 0 || c >= 150 { // a sensor that is not wired reads 0 or nonsense
+				continue
+			}
+			base := strings.TrimSuffix(in, "_input")
+			r := Sensor{text(base + "_label"), c, num(base + "_crit")}
+			if r.Limit == 0 {
+				r.Limit = num(base + "_max")
+			}
+			wanted := false
+			for _, p := range info.pick {
+				wanted = wanted || strings.HasPrefix(r.Label, p)
+			}
+			if !found || (wanted && !picked) || (wanted == picked && r.C > best.C) {
+				best, found, picked = r, true, picked || wanted
+			}
+		}
+		if !found {
+			continue
+		}
+		seen[info.label]++
+		best.Label = info.label
+		if n := seen[info.label]; n > 1 {
+			best.Label = fmt.Sprintf("%s %d", info.label, n)
+		}
+		out = append(out, best)
+	}
+	return out
+}
+
 func hottest() (temp float64) {
 	files, _ := filepath.Glob("/sys/class/hwmon/hwmon*/temp*_input")
 	for _, f := range files {
@@ -164,7 +253,7 @@ func vitals(disks []string) func(context.Context) (any, error) {
 			CPU: busy(a[0], b[0]), Cores: []float64{}, Disks: []Disk{},
 			MemTotal: mem["MemTotal"], MemUsed: mem["MemTotal"] - mem["MemAvailable"],
 			SwapTotal: mem["SwapTotal"], SwapUsed: mem["SwapTotal"] - mem["SwapFree"],
-			Temp: hottest(),
+			Temp: hottest(), Temps: sensors("/sys/class/hwmon"),
 		}
 		for i := 1; i < min(len(a), len(b)); i++ {
 			v.Cores = append(v.Cores, busy(a[i], b[i]))

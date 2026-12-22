@@ -17,6 +17,21 @@
 .spark .area { fill: color-mix(in srgb, var(--blue) 18%, transparent); }
 .vital.cpu small { position: relative; margin-top: auto; }
 
+/* ---------- Temperatures ---------- */
+.vitals:has(+ .temps:not([hidden])) { margin-bottom: var(--gap); }
+.temps { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.75rem, 1fr)); gap: var(--gap); margin-bottom: 2.25rem; }
+.gauge { --c: var(--mint); position: relative; display: grid; justify-items: center; padding: 18px 14px 16px; border-radius: var(--radius); background: var(--tile); }
+.gauge.warm { --c: var(--ochre); }
+.gauge.hot { --c: var(--alarm); }
+.gauge svg { display: block; width: 100%; max-width: 9.5rem; overflow: visible; }
+.gauge path { fill: none; stroke-width: 9; stroke-linecap: round; }
+.gauge .track { stroke: var(--track); opacity: .55; }
+.gauge .arc { stroke: var(--c); stroke-dasharray: var(--fill, 0) 100; transition: stroke-dasharray .9s cubic-bezier(.2, .8, .2, 1), stroke .4s; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 45%, transparent)); }
+.gauge .deg { margin-top: -2.35rem; font-size: 1.875rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.gauge.hot small { color: light-dark(#b23a1a, var(--alarm)); font-weight: 600; }
+.gauge .name { margin-top: .55rem; font-weight: 600; }
+.gauge small { color: var(--dim); }
+
 /* ---------- Filters and updates ---------- */
 .fleet-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1.25rem; }
 .filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 26px; background: var(--field); }
@@ -25,11 +40,16 @@
 .filters [aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .filters [aria-pressed="true"] span { color: inherit; opacity: .7; }
 .updates { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 64px; margin-bottom: 1rem; padding: 10px 12px 10px 20px; border-radius: var(--radius); background: var(--tile); }
-.updates:has(b) { background: color-mix(in srgb, var(--blue) 22%, var(--tile)); }
+.updates:has(> b) { background: color-mix(in srgb, var(--blue) 22%, var(--tile)); }
 .updates b { margin-right: auto; }
 .updates > span:first-child { margin-right: auto; }
 .updates b { font-size: 1.125rem; }
 .updates .wide { flex-basis: 100%; }
+.updates.look { box-shadow: 0 0 0 3px var(--blue); }
+.how { display: grid; gap: .5rem; padding: 4px 8px 8px 0; }
+.how b { margin: 0; }
+.how ol { display: grid; gap: .4rem; padding-left: 1.4rem; list-style: decimal; }
+.how code { padding: .1rem .45rem; border-radius: 6px; background: var(--field); font-size: .875rem; overflow-wrap: anywhere; user-select: all; }
 .checking::after { content: ""; display: inline-block; width: .6em; height: .6em; margin-left: .5em; border-radius: 50%; background: var(--blue); animation: blink 1s ease-in-out infinite; }
 
 /* ---------- Stacks and rows ---------- */
@@ -72,6 +92,7 @@
 .act.power .icon use[href="#i-play"] { fill: currentColor; }
 .act.update { padding: 0 14px 0 10px; background: var(--blue); color: var(--on-blue); }
 .act.update span, .act.confirm span { position: static; width: auto; height: auto; clip-path: none; }
+.act.update.off { background: color-mix(in srgb, var(--blue) 35%, var(--tile)); color: var(--text); }
 .act.update:hover:not(:disabled) { background: color-mix(in srgb, var(--blue) 85%, #fff); }
 .act.confirm { padding: 0 14px 0 10px; background: var(--alarm); color: var(--on-alarm); }
 .act.confirm:hover { background: var(--alarm) !important; }

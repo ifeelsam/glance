@@ -32,8 +32,39 @@
     fill('v-disk-bar', worst.used / worst.total * 100);
     $('v-up').textContent = `Up ${span(v.uptime)}`;
     $('v-net').textContent = `${bytes(v.rx)}/s in, ${bytes(v.tx)}/s out`;
-    $('v-temp').textContent = v.temp ? `Hottest sensor ${Math.round(v.temp)}°` : '';
+    drawTemps(v.temps || []);
   });
+
+  // ---------- Temperatures: a gauge per chip, filled up to what the chip says is too hot ----------
+  const gauges = new Map();
+  const FALLBACK = { CPU: 95, NVMe: 75, Drive: 55, GPU: 90 }; // for chips that give no limit
+  function drawTemps(list) {
+    const box = $('temps');
+    box.hidden = !list.length;
+    const wanted = new Set(list.map(s => s.label));
+    for (const [label, g] of gauges) if (!wanted.has(label)) { g.node.remove(); gauges.delete(label); }
+    for (const s of list) {
+      let g = gauges.get(s.label);
+      if (!g) {
+        const d = 'M12 52A38 38 0 0 1 88 52';
+        const arc = Home.svg('path', { class: 'arc', d, pathLength: 100 });
+        g = { arc, deg: el('b', { class: 'deg' }), note: el('small', {}) };
+        g.node = el('div', { class: 'gauge' },
+          Home.svg('svg', { viewBox: '0 0 100 58', 'aria-hidden': 'true' }, Home.svg('path', { class: 'track', d, pathLength: 100 }), arc),
+          g.deg, el('span', { class: 'name' }, s.label), g.note);
+        gauges.set(s.label, g);
+        box.append(g.node);
+      }
+      const limit = s.limit || FALLBACK[s.label.split(' ')[0]] || 85, ratio = s.c / limit;
+      const state = ratio >= .85 ? 'hot' : ratio >= .7 ? 'warm' : 'cool'; // always a word as well as a colour
+      g.arc.style.setProperty('--fill', Math.min(100, ratio * 100).toFixed(1));
+      g.node.className = `gauge ${state}`;
+      g.deg.textContent = `${Math.round(s.c)}°`;
+      g.note.textContent = `${{ cool: 'Cool', warm: 'Warm', hot: 'Hot' }[state]}, limit ${Math.round(limit)}°`;
+      g.node.setAttribute('role', 'img');
+      g.node.setAttribute('aria-label', `${s.label} ${Math.round(s.c)} degrees, ${state}`);
+    }
+  }
 
   const statsOff = $('stats-off');
   const label = () => { statsOff.textContent = store.get('stats-off') ? 'Show server stats on the home page' : 'Hide server stats on the home page'; };
@@ -221,8 +252,10 @@
     const up = li.querySelector('.update');
     if (up) {
       up.hidden = !(b.update === 'ready' && !(job && !job.done));
-      up.disabled = !info.update;
-      up.title = info.update ? 'Download the new image and restart' : 'Add docker.update to your config to update from here';
+      // Not disabled: a greyed-out button cannot say why. Pressing it explains.
+      up.classList.toggle('off', !info.update);
+      up.setAttribute('aria-disabled', String(!info.update));
+      up.title = info.update ? 'Download the new image and restart' : 'Updating from here is off. Press to see how to turn it on';
     }
     const text = li.querySelector('.job-text'), bar = li.querySelector('.job-bar i');
     if (job) {
@@ -323,7 +356,14 @@
       }
       parts.push(el('span', { class: 'note' }, ago), again);
     } else parts.push(el('span', {}, info.checked ? 'Every image is up to date.' : ''), el('span', { class: 'note' }, ago), again);
-    if (ready && !info.update && page.control === 'true') parts.push(el('p', { class: 'note wide' }, 'To update from here, add the update proxy from docker-proxy.yml and set docker.update in your config.'));
+    if (ready && !info.update && page.control === 'true') parts.push(el('div', { class: 'how wide' },
+      el('b', {}, 'Updating from here is off'),
+      el('p', {}, 'It needs a third Docker proxy, kept separate because it can create containers, which is root-level access. To turn it on, on the server:'),
+      el('ol', {},
+        el('li', {}, 'Start the proxies: ', el('code', {}, 'docker compose -f /usr/local/share/homelab-screen/docker-proxy.yml up -d')),
+        el('li', {}, 'In ', el('code', {}, '/etc/homelab-screen/config.json'), ' add ', el('code', {}, '"update": "http://127.0.0.1:2377"'), ' inside ', el('code', {}, 'docker')),
+        el('li', {}, 'Restart: ', el('code', {}, 'sudo systemctl restart homelab-screen'))),
+      el('p', { class: 'note' }, 'Skip it if you would rather update from a terminal.')));
     if (page.control !== 'true') parts.push(el('p', { class: 'note wide' }, 'Starting and stopping is off. Set docker.control and docker.password in your config to turn it on.'));
     box.replaceChildren(...parts);
   }
@@ -361,6 +401,13 @@
   }
 
   async function startUpdate(name, queued) {
+    if (!info.update) {
+      toast('Updating from here is off. The steps are at the top of the list.', 'bad');
+      $('updates').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $('updates').classList.add('look');
+      setTimeout(() => $('updates').classList.remove('look'), 2500);
+      return;
+    }
     const res = await send(`/api/containers/${encodeURIComponent(name)}/update`);
     if (!res) { if (queued) queue.length = 0; return; }
     if (!res.ok) flash(rows.get(name), await res.text());
