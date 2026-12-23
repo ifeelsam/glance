@@ -176,7 +176,7 @@ func TestCompare(t *testing.T) {
 			{Name: "Right", Local: "http://myserver:8096", Container: "jelly"},
 			{Name: "HostNet", Local: "http://myserver:1", Container: "host"},
 		},
-		[]dockerContainer{mk("webui", "0.0.0.0", 8085), mk("jelly", "0.0.0.0", 8096, 8920), mk("host", ""), mk("new", "0.0.0.0", 9000), mk("private", "127.0.0.1", 2375), mk("homelab-docker-read", "0.0.0.0", 7)},
+		[]dockerContainer{mk("webui", "0.0.0.0", 8085), mk("jelly", "0.0.0.0", 8096, 8920), mk("host", ""), mk("new", "0.0.0.0", 9000), mk("private", "127.0.0.1", 2375), mk("homelab-docker-read", "0.0.0.0", 7), mk("nextcloud-aio-apache", "0.0.0.0", 11000), mk("nextcloud-aio-mastercontainer", "0.0.0.0", 8080)},
 	)
 	if len(got.Mismatches) != 1 || got.Mismatches[0].Suggested[0] != "http://myserver:8085/x" {
 		t.Fatalf("%+v", got.Mismatches)

@@ -49,7 +49,9 @@ func (c dockerContainer) published() []int {
 
 // compare finds local URLs whose port their container does not publish, and
 // containers with open ports that the config does not mention. Containers on the
-// host network publish nothing, so they are never reported.
+// host network publish nothing, so they are never reported. Nextcloud AIO starts
+// a dozen helper containers of its own (apache, database, redis, ...) and manages
+// them itself, so they are never offered as apps. The control center lists them.
 func compare(services []Service, containers []dockerContainer) Setup {
 	out := Setup{Mismatches: []Mismatch{}, Found: []Found{}}
 	byName := map[string]dockerContainer{}
@@ -87,7 +89,7 @@ func compare(services []Service, containers []dockerContainer) Setup {
 	}
 	for name, c := range byName {
 		ports := c.published()
-		if known[name] || len(ports) == 0 || strings.Contains(name, "homelab-docker") || slices.ContainsFunc(ports, func(p int) bool { return usedPorts[p] }) {
+		if known[name] || len(ports) == 0 || strings.Contains(name, "homelab-docker") || strings.HasPrefix(name, "nextcloud-aio-") || slices.ContainsFunc(ports, func(p int) bool { return usedPorts[p] }) {
 			continue
 		}
 		out.Found = append(out.Found, Found{Container: name, Port: ports[0]})

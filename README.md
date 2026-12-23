@@ -192,7 +192,9 @@ being off or offline.
 
 A note appears under the apps when a local URL uses a port its container does not
 publish, or a container with an open port is missing from the page. Containers on
-the host network publish no ports and are not checked.
+the host network publish no ports and are not checked. Nextcloud AIO's own
+`nextcloud-aio-*` containers are never suggested; they still show in the control
+center.
 
 ## Control center
 
