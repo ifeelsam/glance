@@ -738,24 +738,6 @@ var settle = 5 * time.Second
 
 // ---------- Handlers ----------
 
-// lanOnly lets requests through from the home network without a password. The
-// control center lists containers this way; changing anything needs the guard.
-func lanOnly(configPath string, next func(http.ResponseWriter, *http.Request, Config)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		cfg, err := loadConfig(configPath)
-		if err != nil || cfg.Docker.Read == "" {
-			http.NotFound(w, r)
-			return
-		}
-		if !directLAN(r, cfg.Docker.Hosts) {
-			http.Error(w, "Containers are shown at home only.", http.StatusForbidden)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		next(w, r, cfg)
-	}
-}
-
 func controlList(w http.ResponseWriter, r *http.Request, cfg Config) {
 	boxes, err := listBoxes(r.Context(), cfg)
 	if err != nil {
@@ -833,7 +815,7 @@ func controlUpdate(w http.ResponseWriter, r *http.Request, cfg Config) {
 		return
 	}
 	setJob(name, Job{Phase: "Starting"})
-	log.Printf("update %s by %s", name, r.RemoteAddr)
+	log.Printf("update %s by %s", name, by(r))
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 		defer cancel()
@@ -879,14 +861,20 @@ func exists(ctx context.Context, cfg Config, name string) bool {
 	return !ownProxy(name, c.Config.Image)
 }
 
-func controlPage(configPath string) http.HandlerFunc {
+func controlPage(g *gate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cfg, err := loadConfig(configPath)
+		cfg, err := loadConfig(g.config)
+		look := false
+		if err == nil {
+			look = g.keys.judge(r, cfg, g.homeList(), canLook).ok()
+		}
+		w.Header().Set("X-Frame-Options", "DENY")
 		render(w, "control.html", map[string]any{
 			"Title":   cfg.Title,
 			"Docker":  cfg.Docker.Read != "",
-			"Home":    err == nil && directLAN(r, cfg.Docker.Hosts),
+			"Look":    look,
 			"Control": cfg.Docker.enabled(),
+			"Update":  cfg.Docker.enabled() && cfg.Docker.Update != "",
 		}, err)
 	}
 }

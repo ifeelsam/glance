@@ -34,19 +34,21 @@ func TestContainerControls(t *testing.T) {
 
 	config := filepath.Join(t.TempDir(), "config.json")
 	body := `{"title":"t","services":[{"name":"Jellyfin","group":"g","local":"","public":"","container":"jellyfin"}],
-	 "docker":{"read":"` + docker.URL + `","control":"` + docker.URL + `","password":"correct-horse"}}`
+	 "docker":{"read":"` + docker.URL + `","control":"` + docker.URL + `"}}`
 	if err := os.WriteFile(config, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	started := 0
-	containerRoutes(mux, config, func() { started++ }, newMonitor(""))
+	g := testGate(t, config)
+	containerRoutes(mux, g, func() { started++ }, newMonitor(""))
+	ok := pairForTest(g.keys, "Laptop")
 
-	do := func(method, path, password string, headers map[string]string) *httptest.ResponseRecorder {
+	do := func(method, path, cookie string, headers map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://192.168.1.38:7070"+path, nil)
 		r.RemoteAddr = "192.168.1.20:5000"
-		if password != "" {
-			r.SetBasicAuth("me", password)
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: "glance-device", Value: cookie})
 		}
 		for k, v := range headers {
 			if k == "Host" {
@@ -62,31 +64,31 @@ func TestContainerControls(t *testing.T) {
 		return w
 	}
 
-	const ok, stop = "correct-horse", "/containers/jellyfin/stop"
+	const stop = "/containers/jellyfin/stop"
 	refused := []struct {
-		name, path, password string
-		headers              map[string]string
-		want                 int
+		name, path, cookie string
+		headers            map[string]string
+		want               int
 	}{
-		{"no password", stop, "", nil, 401},
-		{"wrong password", stop, "nope", nil, 401},
-		{"tunnel", stop, ok, map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}, 403},
-		{"proxy", stop, ok, map[string]string{"X-Forwarded-For": "203.0.113.7"}, 403},
-		{"internet peer", stop, ok, map[string]string{"Peer": "198.51.100.1:1"}, 403},
-		{"dns rebinding", stop, ok, map[string]string{"Host": "evil.example.com"}, 403},
+		{"not paired", stop, "", nil, 401},
+		{"made-up cookie", stop, "abc.def", nil, 401},
+		{"right ID, wrong token", stop, ok[:strings.Index(ok, ".")] + ".AAAA", nil, 401},
+		{"away, through the tunnel", stop, ok, map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}, 403},
+		{"away, internet peer", stop, ok, map[string]string{"Peer": "198.51.100.1:1"}, 403},
 		{"cross origin", stop, ok, map[string]string{"Origin": "http://evil.example.com"}, 403},
+		{"cross site fetch", stop, ok, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
 		{"missing container", "/containers/missing/stop", ok, nil, 404},
 		{"glance's own proxy", "/containers/homelab-docker-control/stop", ok, nil, 404},
 		{"odd name", "/containers/..%2fx/stop", ok, nil, 404},
 		{"unlisted action", "/containers/jellyfin/kill", ok, nil, 404},
-		{"api no password", "/api/containers/jellyfin/restart", "", nil, 401},
+		{"api not paired", "/api/containers/jellyfin/restart", "", nil, 401},
 		{"api tunnel", "/api/containers/jellyfin/restart", ok, map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}, 403},
 		{"api missing", "/api/containers/missing/restart", ok, nil, 404},
 		{"update without its proxy", "/api/containers/jellyfin/update", ok, nil, 403},
 		{"api cross origin", "/api/containers/jellyfin/restart", ok, map[string]string{"Origin": "http://evil.example.com"}, 403},
 	}
 	for _, c := range refused {
-		if w := do("POST", c.path, c.password, c.headers); w.Code != c.want {
+		if w := do("POST", c.path, c.cookie, c.headers); w.Code != c.want {
 			t.Errorf("%s: got %d, want %d", c.name, w.Code, c.want)
 		}
 	}
@@ -112,7 +114,7 @@ func TestContainerControls(t *testing.T) {
 			t.Errorf("%s: %d", path, w.Code)
 		}
 		if w := do("GET", path, "", nil); w.Code != 401 {
-			t.Errorf("%s without password: %d", path, w.Code)
+			t.Errorf("%s when not paired: %d", path, w.Code)
 		}
 	}
 	named := httptest.NewRequest("GET", "http://myserver:7070/", nil)
@@ -125,13 +127,20 @@ func TestContainerControls(t *testing.T) {
 	if w := do("POST", "/api/containers/unlisted/restart", ok, nil); w.Code != 204 || len(calls) != 2 {
 		t.Fatalf("unlisted: %d %v", w.Code, calls)
 	}
-	// The list needs no password at home, and is not shown away from it.
+	// The list needs no pairing at home, and away from it only a paired device sees it.
 	w := do("GET", "/api/control", "", nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"title":"Jellyfin"`) || !strings.Contains(w.Body.String(), `"icon":"/static/icons/jellyfin.svg`) {
 		t.Fatalf("list: %d %s", w.Code, w.Body)
 	}
-	if w := do("GET", "/api/control", "", map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}); w.Code != 403 {
+	away := map[string]string{"CF-Connecting-IP": "203.0.113.7", "Peer": "127.0.0.1:1"}
+	if w := do("GET", "/api/control", "", away); w.Code != 401 {
 		t.Fatalf("list through the tunnel: %d", w.Code)
+	}
+	if w := do("GET", "/api/control", ok, away); w.Code != 200 {
+		t.Fatalf("list on a paired device away: %d", w.Code)
+	}
+	if w := do("GET", "/api/control", "", map[string]string{"Host": "evil.example.com"}); w.Code != 401 {
+		t.Fatalf("list by a rebound name: %d", w.Code)
 	}
 	if w := do("GET", "/containers", "", nil); w.Code != 301 || w.Header().Get("Location") != "/control" {
 		t.Fatalf("old page: %d", w.Code)

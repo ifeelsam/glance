@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -15,27 +13,33 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 )
 
-const minPassword = 10
-
-// Docker points at two socket proxies: one that can only read, one that can only
-// start and stop. See docker-proxy.yml. The raw socket is never used here.
+// Docker points at socket proxies: one that can only read, one that can only
+// start and stop, and optionally one that may update. See docker-proxy.yml. The
+// raw socket is never used here.
 type Docker struct {
 	Read    string `json:"read"`
 	Control string `json:"control"`
 	// Update is a third proxy that may create containers, used to update them.
 	// Leave it empty to keep updates off.
-	Update   string `json:"update"`
+	Update string `json:"update"`
+	// Away is what a paired device may do away from home: "" or "off" to only
+	// look, "passkey" to act after a passkey check.
+	Away string `json:"away"`
+	// AllowHTTP lets devices pair over plain HTTP on the LAN. Off by default,
+	// since anyone on the network could then copy a device's key.
+	AllowHTTP bool `json:"allowHTTP"`
+	// Password is no longer used: devices are paired instead. It is still
+	// accepted so older configs load.
 	Password string `json:"password"`
-	// Hosts are extra names, such as the server's hostname, that controls accept
-	// besides IP addresses and localhost.
+	// Hosts are extra names, such as the server's hostname, at which containers
+	// are listed for unpaired browsers at home, besides IP addresses and localhost.
 	Hosts []string `json:"hosts"`
 }
 
-func (d Docker) enabled() bool { return d.Read != "" && d.Control != "" && d.Password != "" }
+func (d Docker) enabled() bool { return d.Read != "" && d.Control != "" }
 
 // directLAN reports whether the request came straight from the home network,
 // not through the tunnel or another proxy. Requiring an IP, localhost or a listed
@@ -63,55 +67,6 @@ func directLAN(r *http.Request, hosts []string) bool {
 	}
 	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
 	return err == nil && private(ip)
-}
-
-// ponytail: one global lock, so guessing is capped near 1/s across all clients.
-// Someone on the LAN can stall logins; go per-client if that ever matters.
-var loginLock sync.Mutex
-
-func passwordOK(given, want string) bool {
-	loginLock.Lock()
-	defer loginLock.Unlock()
-	g, w := sha256.Sum256([]byte(given)), sha256.Sum256([]byte(want))
-	if subtle.ConstantTimeCompare(g[:], w[:]) == 1 {
-		return true
-	}
-	time.Sleep(time.Second)
-	return false
-}
-
-// guard lets a request through only with controls configured, from the LAN, and
-// with the password (any username).
-func guard(configPath string, next func(http.ResponseWriter, *http.Request, Config)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		cfg, err := loadConfig(configPath)
-		if err != nil {
-			log.Print(err)
-			http.Error(w, "config error", http.StatusInternalServerError)
-			return
-		}
-		if !cfg.Docker.enabled() {
-			http.NotFound(w, r)
-			return
-		}
-		if !directLAN(r, cfg.Docker.Hosts) {
-			message(w, http.StatusForbidden, "LAN only", "Container controls work only at home, opened by the server's IP address or a name listed in docker.hosts.", "/")
-			return
-		}
-		_, password, ok := r.BasicAuth()
-		if !ok || !passwordOK(password, cfg.Docker.Password) {
-			// The page asks for the password itself; a challenge on API calls
-			// would make the browser open its own login box over it.
-			if !strings.HasPrefix(r.URL.Path, "/api/") {
-				w.Header().Set("WWW-Authenticate", `Basic realm="containers", charset="UTF-8"`)
-			}
-			http.Error(w, "password required", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Frame-Options", "DENY")
-		next(w, r, cfg)
-	}
 }
 
 // Stopping can take a while, so this client waits longer than the widget one.
@@ -154,7 +109,7 @@ func containerAction(w http.ResponseWriter, r *http.Request, cfg Config, started
 		}
 		return
 	}
-	log.Printf("%s %s by %s", action, name, r.RemoteAddr)
+	log.Printf("%s %s by %s", action, name, by(r))
 	if action != "stop" {
 		started()
 	}
@@ -262,23 +217,25 @@ func ignoreHandler(m *Monitor) func(http.ResponseWriter, *http.Request, Config) 
 	}
 }
 
-// containerRoutes registers the control pages. Cross-origin POSTs are refused so
-// another site cannot use the browser's saved password. started is called after a
+// containerRoutes registers the control center. Cross-origin POSTs are refused,
+// so another site cannot use the device's cookie. started is called after a
 // container was started or restarted.
-func containerRoutes(mux *http.ServeMux, configPath string, started func(), m *Monitor) {
-	protect := http.NewCrossOriginProtection()
-	act := protect.Handler(guard(configPath, func(w http.ResponseWriter, r *http.Request, cfg Config) {
+func containerRoutes(mux *http.ServeMux, g *gate, started func(), m *Monitor) {
+	same := http.NewCrossOriginProtection()
+	actions := same.Handler(g.with(canAct, true, func(w http.ResponseWriter, r *http.Request, cfg Config) {
 		containerAction(w, r, cfg, started)
 	}))
 	mux.Handle("GET /containers", http.RedirectHandler("/control", http.StatusMovedPermanently))
-	mux.Handle("GET /control", controlPage(configPath))
-	mux.Handle("GET /api/control", lanOnly(configPath, controlList))
-	mux.Handle("GET /api/control/summary", lanOnly(configPath, controlSummary))
-	mux.Handle("POST /api/setup/ignore", protect.Handler(lanOnly(configPath, ignoreHandler(m))))
-	mux.Handle("POST /api/control/check", protect.Handler(lanOnly(configPath, controlCheck)))
-	mux.Handle("POST /api/containers/{name}/update", protect.Handler(guard(configPath, controlUpdate)))
-	mux.Handle("POST /containers/{name}/{action}", act)
-	mux.Handle("GET /api/containers/{name}", guard(configPath, containerInfo))
-	mux.Handle("GET /api/containers/{name}/logs", guard(configPath, containerLogs))
-	mux.Handle("POST /api/containers/{name}/{action}", act)
+	mux.Handle("GET /control", controlPage(g))
+	mux.Handle("GET /api/control", g.with(canLook, false, controlList))
+	mux.Handle("GET /api/control/summary", g.with(canLook, false, controlSummary))
+	// Hiding a note changes nothing but what the page says, so anyone at home may.
+	mux.Handle("POST /api/setup/ignore", same.Handler(g.with(canLook, false, ignoreHandler(m))))
+	mux.Handle("POST /api/control/check", same.Handler(g.with(canAct, false, controlCheck)))
+	mux.Handle("POST /api/containers/{name}/update", same.Handler(g.with(canRisk, true, controlUpdate)))
+	mux.Handle("POST /containers/{name}/{action}", actions)
+	mux.Handle("GET /api/containers/{name}", g.with(canAct, false, containerInfo))
+	mux.Handle("GET /api/containers/{name}/logs", g.with(canAct, false, containerLogs))
+	mux.Handle("POST /api/containers/{name}/{action}", actions)
+	accessRoutes(mux, g)
 }

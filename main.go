@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -71,8 +72,8 @@ func loadConfig(path string) (Config, error) {
 	if n := c.Notify; n != "" && !strings.HasPrefix(n, "https://") && !strings.HasPrefix(n, "http://") {
 		return c, fmt.Errorf("%s: notify must be an http or https URL", path)
 	}
-	if p := c.Docker.Password; p != "" && len(p) < minPassword {
-		return c, fmt.Errorf("%s: docker.password needs at least %d characters", path, minPassword)
+	if a := c.Docker.Away; a != "" && a != "off" && a != "passkey" {
+		return c, fmt.Errorf("%s: docker.away must be \"off\" or \"passkey\"", path)
 	}
 	return c, nil
 }
@@ -332,6 +333,7 @@ func main() {
 	addr := flag.String("addr", ":7070", "listen address")
 	configPath := flag.String("config", "config.json", "path to config file")
 	statePath := flag.String("state", "state.json", "where uptime history is kept")
+	devicesPath := flag.String("devices", "", "where paired devices and passkeys are kept (default: devices.json next to -state)")
 	every := flag.Duration("interval", 30*time.Second, "time between up/down checks")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	testNotify := flag.Bool("test-notify", false, "send a test alert and exit")
@@ -358,6 +360,16 @@ func main() {
 	if *every < time.Second {
 		log.Fatal("-interval must be at least 1s")
 	}
+	if cfg.Docker.Password != "" {
+		log.Print("docker.password is no longer used: pair your devices from the control center instead (see README, \"Paired devices\"). You can delete it from the config.")
+	}
+	if *devicesPath == "" {
+		*devicesPath = filepath.Join(filepath.Dir(*statePath), "devices.json")
+	}
+	keys, err := openKeyring(*devicesPath)
+	if err != nil {
+		log.Fatal(err)
+	}
 	player := newPlayer()
 	monitor := newMonitor(*statePath)
 	go monitor.run(*configPath, *every)
@@ -376,7 +388,7 @@ func main() {
 	mux.HandleFunc("GET /art/jellyfin/{id}", artHandler(*configPath))
 	mux.HandleFunc("GET /tmdb/{size}/{file}", tmdbHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
-	containerRoutes(mux, *configPath, monitor.expect, monitor)
+	containerRoutes(mux, &gate{config: *configPath, keys: keys, homes: home}, monitor.expect, monitor)
 	playerRoutes(mux, *configPath, player)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("homelab-screen %s listening on %s", version, *addr)

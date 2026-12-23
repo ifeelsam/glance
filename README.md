@@ -206,7 +206,8 @@ gauge for each temperature sensor (CPU, NVMe drives, GPU and so on, filled up to
 limit the chip reports, with the word Cool, Warm or Hot beside the colour), and
 every container Docker runs, grouped by compose project, with its logo,
 state, CPU and memory. From there you can start, stop (press twice), restart,
-read logs and update. Containers are listed only at home, on the LAN.
+read logs and update. At home anyone can see the list; changing anything needs
+a paired device (below).
 
 Start the socket proxies on the server:
 
@@ -215,13 +216,14 @@ Start the socket proxies on the server:
 Then set, in the config:
 
 - `docker.read`: listing, stats, logs and update checks.
-- `docker.control` and `docker.password` (10+ characters): start, stop, restart.
-  The page asks for the password once per tab.
+- `docker.control`: start, stop, restart.
 - `docker.update`, the third proxy (`http://127.0.0.1:2377`): updates. Optional. While
   it is empty the Update buttons still show, and pressing one lists the steps.
+- `docker.away`: `"off"` (default) or `"passkey"`. See below.
+- `docker.allowHTTP`: let devices pair over plain HTTP. Off by default.
 
-To open it by hostname instead of the LAN IP, list the name:
-`"hosts": ["myserver"]`.
+Unpaired browsers at home see the list when they open Glance by IP address,
+`localhost`, or a name you list in `"hosts": ["myserver"]`.
 
 **Updates.** Glance asks Docker whether each image's registry has something
 newer, at most once a day and when you press Check again. Docker Hub limits
@@ -246,15 +248,77 @@ Know the limits:
 
 - The update proxy can create containers, which is as good as root on the
   server. Leave it out if that is not worth it to you.
-- Controls and logs are refused through the tunnel or any proxy, and for
-  hostnames not listed in `docker.hosts`. List only names you control.
-- Logs can contain secrets. They need the same password.
-- That is plain HTTP, so the password is readable by someone sniffing your LAN.
-  Do not reuse an important one.
+- Logs can contain secrets, so they need a paired device too.
 - The proxies listen on loopback without auth. Any process on the server,
   including host-network containers, can use them as they allow.
 - Stopping one container of a multi-container app (Immich) stops only that one.
   Leave Nextcloud AIO to its own admin panel.
+
+## Paired devices and passkeys
+
+There is no password. Each browser that may control containers is paired once,
+and stays paired until you remove it.
+
+![Devices](docs/devices.jpg)
+
+**Pairing.** Press **Pair this device** in the control center and give it a
+name. Glance writes a 6-digit code to its own log:
+
+    journalctl -u homelab-screen -n 5
+    PAIRING: "Sam’s PC" (192.168.1.20, at home) asks to pair. Code: 482 913, good for 5 minutes.
+
+Type it in, and the browser is paired. Only someone who can read the server's
+log sees the code, which is the point. A device that is already paired can
+approve instead, under **Devices**: check that both screens show the same four
+letters before you press Approve.
+
+The browser then holds a random 256-bit token in a cookie that page scripts
+cannot read, that other sites cannot send (`SameSite=Strict`), and that over
+HTTPS is bound to this host (`__Host-`). Glance stores only its SHA-256 hash,
+in `devices.json` next to the uptime history (mode 600; `-devices` to move it).
+Removing a device under **Devices** stops its cookie at once. **Forget** on the
+current device signs it out.
+
+**Passkeys.** Add one right after pairing (the button is offered then). From
+then on these ask for your fingerprint, face or PIN, at most once every 10
+minutes per device:
+
+- updates, and Update all,
+- approving or removing other devices, and removing passkeys,
+- any action away from home.
+
+Starting, stopping, restarting and logs at home need only the paired device.
+The first passkey can be added only in the 15 minutes after a device was
+paired, and later ones only after confirming with an existing one, so a stolen
+cookie cannot add its own. To add the first one later, pair the device again.
+A passkey is made for one hostname: one added at `glance.example.com` works
+there only. Glance checks the origin, that you were verified, the signature
+(ES256, Ed25519 or RS256) and the signature counter, which catches some cloned
+keys.
+
+**Away from home.** A paired device can always see the containers. To also
+act, set `"away": "passkey"`: every action away from home then needs a passkey
+check. With `"off"` it can only look. "Home" is the same detection that picks
+local links: the LAN directly, or the tunnel from your home's public address.
+
+**HTTPS.** Pairing is refused over plain HTTP, because anyone on the same Wi-Fi
+could copy the token as it goes by. Use the HTTPS address (Cloudflare, or Caddy
+on the LAN), or open `http://localhost` on the server itself. Passkeys work only
+over HTTPS or on `localhost`, and never at an IP address. If you accept the risk
+on a network only you use, `"allowHTTP": true` permits pairing over HTTP.
+
+What this does not protect against:
+
+- Malware on a paired device can steal the cookie. Passkeys keep it from
+  updating anything or acting away from home, but at home it could start and
+  stop containers until you remove the device.
+- Anyone who can read the server's log can pair. They could already do more.
+- The update proxy is root-equivalent. Leave it off if you do not need it.
+
+Pairing is rate limited: a request lasts 5 minutes and allows 5 wrong codes;
+10 wrong codes across requests pause pairing for 15 minutes. Every pairing,
+approval, removal and passkey change is in the server log and the **Recent**
+list. `docker.password` from older versions is ignored, with a note in the log.
 
 ## Cloudflare Tunnel
 

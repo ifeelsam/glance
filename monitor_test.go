@@ -216,7 +216,7 @@ func TestIgnoredNotes(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.json")
 	os.WriteFile(config, []byte(`{"title":"t","docker":{"read":"http://127.0.0.1:1"}}`), 0o600)
 	mux := http.NewServeMux()
-	containerRoutes(mux, config, func() {}, m)
+	containerRoutes(mux, testGate(t, config), func() {}, m)
 	post := func(body string) int {
 		r := httptest.NewRequest("POST", "/api/setup/ignore", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -233,6 +233,13 @@ func TestIgnoredNotes(t *testing.T) {
 	}
 	if code := post("name=..%2Fx"); code != http.StatusBadRequest {
 		t.Errorf("bad name: %d", code)
+	}
+	// Someone away from home cannot press it.
+	r := httptest.NewRequest("POST", "/api/setup/ignore", strings.NewReader("name=flaresolverr"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.RemoteAddr, r.Host = "203.0.113.9:5555", "192.168.1.5:7070"
+	if w := httptest.NewRecorder(); func() int { mux.ServeHTTP(w, r); return w.Code }() == http.StatusNoContent {
+		t.Error("only the home network may hide a note")
 	}
 }
 

@@ -71,63 +71,13 @@
   statsOff.addEventListener('click', () => { store.set('stats-off', store.get('stats-off') ? null : '1'); label(); });
   label();
 
-  if (page.docker !== 'true' || page.home !== 'true') return;
+  document.getElementById('pair-here')?.addEventListener('click', async () => { if (await Devices.pair()) location.reload(); });
+  if (page.docker !== 'true' || page.look !== 'true') return;
 
-  // ---------- Password ----------
-  let password = (() => { try { return sessionStorage.getItem('glance-pw') || ''; } catch { return ''; } })();
-  const remember = p => { password = p; try { p ? sessionStorage.setItem('glance-pw', p) : sessionStorage.removeItem('glance-pw'); } catch {} drawLock(); };
-  const auth = () => ({ Authorization: `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`me:${password}`)))}` });
-  const lock = $('lock');
-  function drawLock() {
-    lock.hidden = page.control !== 'true';
-    lock.querySelector('span').textContent = password ? 'Lock' : 'Unlock';
-    lock.classList.toggle('open', !!password);
-  }
-  lock.addEventListener('click', () => password ? remember('') : unlock());
-  drawLock();
-
-  let waiting = null;
-  function unlock(why) {
-    $('unlock-why').textContent = why || 'Enter the control password from your config file.';
-    $('unlock-problem').textContent = '';
-    $('password').value = '';
-    $('unlock').showModal();
-    return new Promise(resolve => { waiting = resolve; });
-  }
-  $('unlock-cancel').addEventListener('click', () => $('unlock').close());
-  $('unlock').addEventListener('close', () => { waiting?.(false); waiting = null; });
-  $('unlock-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const go = $('unlock-go'), tried = $('password').value;
-    go.disabled = true;
-    const before = password;
-    password = tried;
-    const any = boxes[0]?.name || 'x';
-    const res = await fetch(`/api/containers/${encodeURIComponent(any)}`, { headers: auth() }).catch(() => null);
-    go.disabled = false;
-    if (!res || res.status === 401) {
-      password = before;
-      $('unlock-problem').textContent = res ? 'That password did not work.' : 'Glance did not answer. Try again.';
-      $('password').select();
-      return;
-    }
-    remember(tried);
-    const done = waiting;
-    waiting = null;
-    $('unlock').close();
-    done?.(true);
-  });
-
-  async function send(path) {
-    if (!password && !(await unlock())) return null;
-    let res = await fetch(path, { method: 'POST', headers: auth() }).catch(() => null);
-    if (res?.status === 401) {
-      remember('');
-      if (!(await unlock('That password no longer works. Enter it again.'))) return null;
-      res = await fetch(path, { method: 'POST', headers: auth() }).catch(() => null);
-    }
-    return res;
-  }
+  // ---------- This device ----------
+  // devices.js pairs the device and asks for the passkey when the server wants it.
+  const { call, ensurePaired, reason, toast } = Devices;
+  const send = path => call('POST', path);
 
   // ---------- Containers ----------
   let boxes = [], show = 'all', sort = 'stack', info = {};
@@ -338,7 +288,8 @@
     const again = el('button', { type: 'button', class: 'textual' }, 'Check again');
     again.addEventListener('click', async () => {
       again.disabled = true;
-      await fetch('/api/control/check', { method: 'POST' }).catch(() => {});
+      const res = await send('/api/control/check');
+      if (res && !res.ok) toast(await reason(res), 'bad');
       refresh();
     });
     if (info.checking) parts.push(el('span', { class: 'checking' }, 'Looking for updates'));
@@ -348,7 +299,10 @@
         const all = el('button', { type: 'button', class: 'btn solid' }, icon('update'), queue.length ? 'Updating' : 'Update all');
         all.disabled = queue.length > 0 || boxes.some(b => b.job && !b.job.done);
         all.addEventListener('click', async () => {
-          if (!password && !(await unlock())) return;
+          if (!(await ensurePaired())) return;
+          // One passkey check up front, rather than one per container.
+          const me = Devices.me;
+          if (me.passkeys && !me.checkedUntil && !(await Devices.confirmPasskey())) return;
           queue.push(...boxes.filter(b => b.update === 'ready' && !b.locked).map(b => b.name));
           refresh();
         });
@@ -364,7 +318,7 @@
         el('li', {}, 'In ', el('code', {}, '/etc/homelab-screen/config.json'), ' add ', el('code', {}, '"update": "http://127.0.0.1:2377"'), ' inside ', el('code', {}, 'docker')),
         el('li', {}, 'Restart: ', el('code', {}, 'sudo systemctl restart homelab-screen'))),
       el('p', { class: 'note' }, 'Skip it if you would rather update from a terminal.')));
-    if (page.control !== 'true') parts.push(el('p', { class: 'note wide' }, 'Starting and stopping is off. Set docker.control and docker.password in your config to turn it on.'));
+    if (page.control !== 'true') parts.push(el('p', { class: 'note wide' }, 'Starting and stopping is off. Set docker.control in your config to turn it on.'));
     box.replaceChildren(...parts);
   }
 
@@ -373,7 +327,7 @@
     const res = await send(`/api/containers/${encodeURIComponent(name)}/${action}`);
     if (!res) return;
     const title = boxes.find(x => x.name === name)?.title || name;
-    if (!res.ok) { flash(li, (await res.text()) || 'Docker refused.'); toast(`Could not ${action} ${title}`, 'bad'); return; }
+    if (!res.ok) { const why = await reason(res, 'Docker refused.'); flash(li, why); toast(`Could not ${action} ${title}: ${why}`, 'bad'); return; }
     toast({ stop: `${title} stopped`, start: `${title} started`, restart: `${title} restarted` }[action]);
     pending.set(name, { kind: action === 'stop' ? 'stopped' : 'running', text: { stop: 'Stopping', start: 'Starting', restart: 'Restarting' }[action], until: Date.now() + 30000 });
     if (action === 'restart') pending.get(name).text = 'Restarted just now';
@@ -410,7 +364,7 @@
     }
     const res = await send(`/api/containers/${encodeURIComponent(name)}/update`);
     if (!res) { if (queued) queue.length = 0; return; }
-    if (!res.ok) flash(rows.get(name), await res.text());
+    if (!res.ok) { const why = await reason(res); flash(rows.get(name), why); toast(why, 'bad'); if (queued) queue.length = 0; }
     refresh();
   }
 
@@ -438,11 +392,7 @@
   }
 
   // ---------- Confirmations ----------
-  function toast(text, kind = 'good') {
-    const t = el('div', { class: `toast ${kind}` }, icon(kind === 'bad' ? 'close' : 'check'), el('span', {}, text));
-    $('toasts').append(t);
-    setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 300); }, kind === 'bad' ? 7000 : 3500);
-  }
+
 
   // ---------- Recent: what Glance saw and what was done here ----------
   let seen = [];
@@ -463,11 +413,21 @@
     }));
   }
 
+  // said words an entry of the activity log.
+  function said(d) {
+    const title = boxes.find(b => b.name === d.name)?.title || d.name;
+    return {
+      start: `${title} started`, stop: `${title} stopped`, restart: `${title} restarted`, update: `${title} updated`,
+      paired: `${d.name} was paired`, forgotten: `${d.name} is no longer paired`,
+      'passkey added': `${d.name} added`, 'passkey removed': `${d.name} removed`,
+    }[d.what] || `${title}: ${d.what}`;
+  }
+
   function drawRecent() {
     const title = name => boxes.find(b => b.name === name)?.title || name;
     const items = [
       ...together(seen),
-      ...(info.recent || []).map(d => ({ at: d.at, bad: !!d.error, text: d.error ? `Could not ${d.what} ${title(d.name)}` : `${title(d.name)} ${{ start: 'started', stop: 'stopped', restart: 'restarted', update: 'updated' }[d.what]}` })),
+      ...(info.recent || []).map(d => ({ at: d.at, bad: !!d.error, text: d.error ? `Could not ${d.what} ${title(d.name)}` : `${said(d)}` })),
     ].sort((a, b) => b.at - a.at).slice(0, 12);
     $('recent').replaceChildren(...(items.length ? items.map(i => el('li', { class: i.bad ? 'bad' : '' },
       el('span', {}, i.text), el('time', { datetime: new Date(i.at * 1000).toISOString() }, ago(i.at)))) : [el('li', { class: 'note' }, 'Nothing has happened yet.')]));
@@ -494,14 +454,17 @@
   // ---------- Logs ----------
   let following = null;
   async function logs(name) {
-    if (!password && !(await unlock('Logs can hold secrets, so they need the control password too.'))) return;
+    // Logs can hold secrets, so they need a paired device too.
+    const first = await call('GET', `/api/containers/${encodeURIComponent(name)}/logs`);
+    if (!first) return;
+    if (!first.ok) { toast(await reason(first, 'Could not read the logs.'), 'bad'); return; }
     const dialog = $('logs'), pre = $('logs-text');
     $('logs-title').textContent = boxes.find(b => b.name === name)?.title || name;
     pre.textContent = '';
     dialog.showModal();
     const load = async () => {
-      const res = await fetch(`/api/containers/${encodeURIComponent(name)}/logs`, { headers: auth() }).catch(() => null);
-      if (res?.status === 401) { dialog.close(); remember(''); return; }
+      const res = await fetch(`/api/containers/${encodeURIComponent(name)}/logs`).catch(() => null);
+      if (res?.status === 401 || res?.status === 403) { dialog.close(); toast(await reason(res), 'bad'); return; }
       const text = res?.ok ? await res.text() : 'Could not read the logs.';
       const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
       if (text !== pre.textContent) {
