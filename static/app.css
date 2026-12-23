@@ -170,6 +170,9 @@ small { font-size: .875rem; }
 .fixes li > span { flex: 1 1 18rem; display: grid; min-width: 0; }
 .fixes small { color: var(--dim); overflow-wrap: anywhere; }
 .fixes .btn { background: var(--bg); }
+.fixes .acts { display: flex; flex: 0 0 auto; align-items: center; gap: .5rem; }
+.quiet { color: var(--dim); font-weight: 500; }
+.panel > .quiet { justify-self: start; min-height: 36px; }
 .fixes code { flex-basis: 100%; overflow-wrap: anywhere; user-select: all; }
 
 /* ---------- Details ---------- */

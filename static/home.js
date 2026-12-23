@@ -302,23 +302,37 @@
   }, () => { fleet.replaceChildren(el('b', {}, 'Server')); });
 
   // ---------- Setup check: shown only when there is something to fix ----------
-  if (local && page.memory === 'true') poll('/widgets/setup', 300, setup => {
-    const box = $('setup');
-    box.hidden = !setup.mismatches.length && !setup.found.length;
-    const copy = text => {
-      const button = el('button', { type: 'button', class: 'btn' }, 'Copy config');
-      button.addEventListener('click', async () => {
-        // The clipboard needs HTTPS; over plain LAN HTTP, show the text instead.
-        try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.replaceWith(el('code', {}, text)); }
-      });
-      return button;
+  // A container you decided not to put on the page can be hidden, for good in this
+  // browser, so a note shows until you have seen it once.
+  let setup = null, showHidden = false;
+  const hiddenNotes = () => { try { return JSON.parse(store.get('setup-hidden')) || []; } catch { return []; } };
+  const copy = text => {
+    const button = el('button', { type: 'button', class: 'btn' }, 'Copy config');
+    button.addEventListener('click', async () => {
+      // The clipboard needs HTTPS; over plain LAN HTTP, show the text instead.
+      try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.replaceWith(el('code', {}, text)); }
+    });
+    return button;
+  };
+  function drawSetup() {
+    const box = $('setup'), skip = new Set(showHidden ? [] : hiddenNotes());
+    const found = setup.found.filter(f => !skip.has(f.container)), away = setup.found.length - found.length;
+    box.hidden = !setup.mismatches.length && !found.length;
+    const hide = name => {
+      const hide = el('button', { type: 'button', class: 'textual quiet' }, 'Hide');
+      hide.setAttribute('aria-label', `Hide the note about ${name}`);
+      hide.addEventListener('click', () => { store.set('setup-hidden', JSON.stringify([...new Set([...hiddenNotes(), name])])); drawSetup(); });
+      return hide;
     };
     box.replaceChildren(el('ul', { class: 'fixes' },
       ...setup.mismatches.map(m => el('li', {},
         el('span', {}, el('b', {}, `${m.service} may have the wrong port`), el('small', {}, `The config says ${m.configured}, but the container publishes ${m.suggested.join(' or ')}`)),
         copy(m.suggested[0]))),
-      ...setup.found.map(f => el('li', {},
-        el('span', {}, el('b', {}, `${f.container} isn’t on this page`), el('small', {}, `It’s running with port ${f.port} open. Add it to "services" in the config.`)),
-        copy(f.snippet)))));
-  });
+      ...found.map(f => el('li', {},
+        el('span', {}, el('b', {}, `${f.container} isn’t on this page`), el('small', {}, `It’s running with port ${f.port} open. Add it to "services" in the config, or hide this note.`)),
+        el('span', { class: 'acts' }, hide(f.container), copy(f.snippet))))),
+      away && !showHidden ? el('button', { type: 'button', class: 'textual quiet' }, `Show ${away} hidden`) : null);
+    box.querySelector(':scope > .textual')?.addEventListener('click', () => { showHidden = true; drawSetup(); });
+  }
+  if (local && page.memory === 'true') poll('/widgets/setup', 300, data => { setup = data; drawSetup(); });
 })();

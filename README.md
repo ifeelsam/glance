@@ -194,7 +194,8 @@ A note appears under the apps when a local URL uses a port its container does no
 publish, or a container with an open port is missing from the page. Containers on
 the host network publish no ports and are not checked. Nextcloud AIO's own
 `nextcloud-aio-*` containers are never suggested; they still show in the control
-center.
+center. A note about a container that is not on the page has a Hide button; it
+stays hidden in that browser, and "Show hidden" brings it back.
 
 ## Control center
 
