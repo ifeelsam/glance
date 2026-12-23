@@ -271,8 +271,8 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) 
 			"Memory":   cfg.Docker.Read != "",
 			"Photos":   cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Photos,
 			"Status":   m.last(),
-			"Controls": cfg.Docker.enabled() && directLAN(r, cfg.Docker.Hosts),
-			"Docker":   cfg.Docker.enabled(),
+			"Control":  cfg.Docker.enabled(),
+			"Docker":   cfg.Docker.Read != "",
 		}, err)
 	}
 }

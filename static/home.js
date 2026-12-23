@@ -247,6 +247,16 @@
   });
   addEventListener('pageshow', () => { find.value = ''; search(); });
 
+  // ---------- A tile that is down opens its panel, not a page that cannot load ----------
+  // Modifier clicks still follow the link, for the odd time it is wanted.
+  document.querySelector('.apps').addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const app = event.target.closest('.app[data-name]');
+    if (!app || !event.target.closest('a.open') || !(app.classList.contains('down') || app.classList.contains('starting'))) return;
+    event.preventDefault();
+    Home.details(app.dataset.name);
+  });
+
   // ---------- Details: the dots, or hold a tile on a touch screen ----------
   for (const app of apps) {
     const open = () => Home.details(app.dataset.name);

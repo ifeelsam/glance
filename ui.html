@@ -32,3 +32,58 @@
 {{define "mark"}}<a class="mark" href="/" aria-label="All apps"><img src="{{asset "logo.svg"}}" alt="" width="36" height="36"></a>{{end}}
 
 {{define "logo"}}<span class="logo {{.App}}">{{if .Icon}}<img src="{{.Icon}}" alt="" width="48" height="48">{{else}}<b style="background: {{.Brand}}" aria-hidden="true">{{.Initial}}</b>{{end}}</span>{{end}}
+
+{{define "sheets"}}<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<dialog class="sheet pair" id="pair" aria-labelledby="pair-title">
+  <form id="pair-ask" data-step="name">
+    <h2 id="pair-title">Pair this device</h2>
+    <p class="note" id="pair-why"></p>
+    <label for="pair-name">Name it so you can tell it apart</label>
+    <input id="pair-name" maxlength="40" autocomplete="off" required autofocus>
+    <p class="problem" id="pair-problem" role="alert"></p>
+    <div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn solid" id="pair-start">Ask to pair</button></div>
+  </form>
+  <form id="pair-enter" data-step="code" hidden>
+    <h2>Enter the code from your server</h2>
+    <p class="note">Glance just wrote a 6-digit code to its log. On the server, run:</p>
+    <pre class="cmd"><code>journalctl -u homelab-screen -n 5</code></pre>
+    <label class="sr" for="pair-code">Pairing code</label>
+    <input id="pair-code" class="code" inputmode="numeric" autocomplete="one-time-code" placeholder="000 000" maxlength="7" autofocus>
+    <p class="problem" id="pair-code-problem" role="alert"></p>
+    <div class="or"><p>Or approve it on a device that’s already paired, under Devices. Check that it shows these letters:</p><b class="match" id="pair-match"></b></div>
+    <p class="note" id="pair-left"></p>
+    <div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn solid" id="pair-go">Pair</button></div>
+  </form>
+  <div class="step" data-step="done" hidden>
+    <svg class="icon big good" aria-hidden="true"><use href="#i-check"/></svg>
+    <h2 id="pair-done-title"></h2>
+    <p class="note" id="pair-done-text"></p>
+    <div class="row"><button type="button" class="btn" data-close>Done</button><button type="button" class="btn solid" id="pair-add-key"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Add a passkey</button></div>
+  </div>
+  <div class="step" data-step="refused" hidden>
+    <h2>Can’t pair here</h2>
+    <p class="note" id="pair-refused"></p>
+    <div class="row"><button type="button" class="btn solid" data-close>Close</button></div>
+  </div>
+</dialog>
+
+<dialog class="sheet devices" id="devices" aria-labelledby="devices-title">
+  <header><h2 id="devices-title">Devices</h2><button type="button" class="close" id="devices-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <div class="checked" id="checked" hidden><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><span id="checked-text"></span><button type="button" class="textual" id="checked-end">Ask again now</button></div>
+  <section id="requests" hidden>
+    <h3>Waiting to pair</h3>
+    <ul class="people" id="request-list"></ul>
+  </section>
+  <section>
+    <h3>Paired</h3>
+    <ul class="people" id="device-list"></ul>
+  </section>
+  <section>
+    <h3>Passkeys</h3>
+    <p class="note" id="passkey-why"></p>
+    <ul class="people" id="passkey-list"></ul>
+    <p class="note" id="passkey-note"></p>
+    <p><button type="button" class="btn" id="passkey-add"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Add a passkey</button></p>
+  </section>
+</dialog>{{end}}

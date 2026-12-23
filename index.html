@@ -3,11 +3,13 @@
 <head>
 {{template "head"}}
 <title>{{.Title}}</title>
+<link rel="stylesheet" href="{{asset "sheets.css"}}">
+<script src="{{asset "devices.js"}}" defer></script>
 <script src="{{asset "manage.js"}}" defer></script>
 <script src="{{asset "home.js"}}" defer blocking="render"></script>
 <script src="{{asset "motion.js"}}" defer blocking="render"></script>
 </head>
-<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-docker="{{.Memory}}" data-photos="{{.Photos}}" data-controls="{{.Controls}}">
+<body class="home" data-local="{{.Local}}" data-memory="{{.Memory}}" data-docker="{{.Memory}}" data-photos="{{.Photos}}" data-controls="{{.Control}}">
 {{template "sprite"}}
 <div class="wrap">
 <header class="top">
@@ -41,7 +43,8 @@
   <section class="panel" id="setup" aria-label="Setup check" hidden></section>
 </main>
 </div>
-<dialog class="drawer" id="drawer" aria-label="App details" data-controls="{{.Controls}}" data-docker="{{.Docker}}"><div class="content"></div></dialog>
+<dialog class="drawer" id="drawer" aria-label="App details" data-control="{{.Control}}" data-docker="{{.Docker}}"><div class="content"></div></dialog>
+{{template "sheets"}}
 <script type="application/json" id="known">{{.Status}}</script>
 </body>
 </html>

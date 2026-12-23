@@ -141,7 +141,7 @@ is made for one hostname and works there only.
 | Action | Needs |
 |---|---|
 | See containers, stats, setup notes, press "Don't show again" | being at home |
-| Start, stop, restart, read logs | a paired device (at home) |
+| Start, stop, restart, read logs (control center, or the 3-dots panel on the home page) | a paired device (at home) |
 | Update, approve or remove devices, remove passkeys | a passkey check (at most once every 10 minutes per device) |
 | Any action away from home | `"away": "passkey"` and a passkey check. With `"off"` (the default) you can only look |
 
@@ -275,6 +275,7 @@ workers. Containers on the host network publish no ports and are never listed.
 | Pairing refused | Plain HTTP | HTTPS, localhost, or `docker.allowHTTP` |
 | No pairing code | Read the wrong log, or no permission | `sudo journalctl -u homelab-screen -n 20` |
 | Start, stop and restart buttons missing | `docker.control` is empty | Set it, restart |
+| 3-dots panel offers "Pair this device" | This browser is not paired yet | Press it and follow the steps; it stays paired |
 | Update button pale | `docker.update` is empty | [Steps above](#updating-containers-from-the-page) |
 | Update asks for a passkey | By design | Add one right after pairing, over HTTPS or localhost |
 | A tile shows plain numbers or nothing | Key missing, wrong `url`, or the app is down | Check `url` as the server sees it; read `journalctl` for the widget error |

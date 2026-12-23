@@ -86,7 +86,10 @@ If you would rather not run a script, or have no systemd: download
 - **Find:** press `/` or `Ctrl/⌘ K`, type a few letters ("jf" finds Jellyfin) and
   press Enter. Typing a group name finds the whole group.
 - **Details:** the dots on a tile, or hold a tile on a phone. Uptime, outages,
-  both links, and the container's controls and logs.
+  both links, and the container's controls and logs. A tile that is down opens
+  this panel when you tap it, since its page would not load; Ctrl/⌘-click still
+  follows the link. Start, stop and restart need a paired device, which you can
+  set up from the panel itself.
 - **Server** shows how many containers run, updates waiting, and CPU, memory, disk
   and the hottest temperature. It opens the control center, where you can also hide
   the stats.

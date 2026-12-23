@@ -28,52 +28,47 @@
   const drawer = document.getElementById('drawer');
   if (!drawer) return;
   const content = drawer.querySelector('.content');
-  let password = '', follow, current = 0, redraw = null;
+  let follow, current = 0, redraw = null;
   Home.onStatus = () => redraw?.();
 
-  // credentials: 'omit' keeps the browser's own password prompt out of the way.
-  const api = (path, options = {}) => fetch(path, {
-    ...options, credentials: 'omit', signal: AbortSignal.timeout(100000),
-    headers: { Authorization: `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`me:${password}`)))}` },
-  });
-
-  // With restart set, the container is restarted as soon as the panel is unlocked.
+  // With restart set, the container is restarted as soon as this device may.
+  // Pairing, and the passkey when the server wants one, are handled by devices.js.
   function controls(name, container, opened, restart) {
     const section = el('section', {}, el('h3', {}, `Container ${container}`));
     const say = text => section.append(el('p', { class: 'caption' }, text));
     if (!container) return null;
-    if (drawer.dataset.controls !== 'true') {
-      say(drawer.dataset.docker === 'true'
-        ? 'Controls work only at home. Open the dashboard by the server’s IP address, or add its name to docker.hosts.'
-        : 'Set docker.password in the config to restart containers and read logs from here.');
+    if (drawer.dataset.docker !== 'true') {
+      say('Set docker.read in the config, and start the Docker proxies, to see this container here.');
+      return section;
+    }
+    if (drawer.dataset.control !== 'true') {
+      say('Set docker.control in the config to start, stop and read logs from here.');
       return section;
     }
     const area = el('div', { class: 'control' });
     section.append(area);
     const live = () => opened === current && drawer.open;
+    const base = `/api/containers/${encodeURIComponent(container)}`;
 
-    const unlock = problem => {
+    // Not paired yet: one button, and the action carries on once it is done.
+    const needPairing = () => {
       clearTimeout(follow);
-      const input = el('input', { type: 'password', autocomplete: 'current-password', required: '', id: 'docker-password' });
-      const form = el('form', {}, el('label', { for: 'docker-password' }, restart ? `Control password, to restart ${name}` : 'Control password'),
-        el('div', { class: 'row' }, input, el('button', { class: 'btn solid' }, restart ? 'Restart' : 'Unlock')),
-        problem ? el('p', { class: 'problem', role: 'alert' }, problem) : null);
-      form.addEventListener('submit', event => { event.preventDefault(); password = input.value; show(); });
-      area.replaceChildren(form);
-      if (restart) requestAnimationFrame(() => input.focus());
+      const go = el('button', { type: 'button', class: 'btn solid' }, 'Pair this device');
+      go.addEventListener('click', async () => { if (await Devices.pair()) show(); });
+      area.replaceChildren(el('p', { class: 'caption' }, restart ? `Pair this device to restart ${name}. You do it once, and it stays paired.` : 'Pair this device to start, stop and read logs from here. You do it once, and it stays paired.'), go);
     };
+    const refused = text => area.replaceChildren(el('p', { class: 'problem', role: 'alert' }, text));
 
     async function show() {
-      const base = `/api/containers/${encodeURIComponent(container)}`;
       const state = el('p'), buttons = el('div', { class: 'actions' }), note = el('p', { class: 'problem', role: 'alert' });
       const log = el('pre', { tabindex: 0, 'aria-label': `Last log lines of ${container}` }, 'Loading logs');
-      const lock = el('button', { type: 'button', class: 'btn' }, 'Lock');
-      lock.addEventListener('click', () => { password = ''; unlock(); });
 
+      // A plain read never opens a dialog: a refusal says what is missing.
       async function info() {
-        const res = await api(base);
-        if (res.status === 401) { password = ''; unlock('Wrong password.'); return false; }
-        if (!res.ok) throw new Error(await res.text());
+        const res = await fetch(base, { cache: 'no-store' }).catch(() => null);
+        if (!res) throw new Error('No answer from the dashboard.');
+        if (res.status === 401) { needPairing(); return false; }
+        if (!res.ok) { refused(await Devices.reason(res)); return false; }
         const data = await res.json();
         state.textContent = data.status;
         const actions = data.state === 'running' ? ['restart', 'stop'] : data.state === 'missing' ? [] : ['start'];
@@ -83,16 +78,16 @@
             if (action === 'start' || confirm(`${action[0].toUpperCase() + action.slice(1)} ${name}?`)) act(action);
           });
           return button;
-        }), lock);
+        }));
         return true;
       }
 
       async function logs() {
         clearTimeout(follow);
-        if (!live() || !password) return;
+        if (!live()) return;
         if (!document.hidden) {
           try {
-            const res = await api(`${base}/logs`);
+            const res = await fetch(`${base}/logs`, { cache: 'no-store' });
             const text = res.ok ? await res.text() : 'Logs unavailable.';
             // Follow the newest line unless you have scrolled up to read.
             const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30 || log.textContent === 'Loading logs';
@@ -100,7 +95,7 @@
             if (atEnd) log.scrollTop = log.scrollHeight;
           } catch { log.textContent = 'Logs unavailable.'; }
         }
-        if (live() && password) follow = setTimeout(logs, 3000);
+        if (live()) follow = setTimeout(logs, 3000);
       }
 
       async function act(action) {
@@ -108,13 +103,12 @@
         note.textContent = '';
         state.textContent = `${action === 'stop' ? 'Stopping' : `${action[0].toUpperCase() + action.slice(1)}ing`}`;
         try {
-          const res = await api(`${base}/${action}`, { method: 'POST' });
-          if (!res.ok) note.textContent = await res.text();
-          else if (action !== 'stop') Home.started(name);
+          const res = await Devices.call('POST', `${base}/${action}`);
+          if (res && !res.ok) note.textContent = await Devices.reason(res);
+          else if (res && action !== 'stop') Home.started(name);
           await info();
           logs();
         } catch { note.textContent = 'No answer from the dashboard. Check again in a moment.'; }
-        // Lock is reused between redraws, so every button is switched back on.
         for (const b of buttons.children) b.disabled = false;
       }
 
@@ -124,13 +118,12 @@
         area.replaceChildren(state, buttons, note, log);
         if (restart) { restart = false; await act('restart'); } else logs();
       } catch (error) {
-        password = '';
-        unlock(error.message || 'Cannot reach the dashboard.');
+        refused(error.message || 'Cannot reach the dashboard.');
       }
     }
 
-    // The panel must be open before the password field can take focus.
-    setTimeout(() => password ? show() : unlock());
+    // Known not to be paired: say so without asking the server first.
+    Devices.refreshMe().then(me => { if (live()) me.paired ? show() : needPairing(); });
     return section;
   }
 
@@ -150,7 +143,8 @@
     };
     redraw();
     const link = { down: 'The public link is down.', unseen: 'The public link has never answered from this server.' }[status?.public];
-    const head = el('header', {}, logo, el('div', {}, el('h2', {}, name), state, link && el('p', {}, link)), close);
+    const dead = card.classList.contains('down');
+    const head = el('header', {}, logo, el('div', {}, el('h2', {}, name), state, dead && el('p', {}, 'It is down, so its page would not load. Start it below, or open a link anyway.'), link && el('p', {}, link)), close);
     const opens = el('div', { class: 'actions' }, ...['local', 'public'].map(kind => web(card.dataset[kind])
       ? el('a', { class: 'btn', href: card.dataset[kind] }, `Open ${kind} link`) : null));
     const percent = v => v < 0 ? 'unknown' : `${v >= 99.95 ? 100 : v.toFixed(1)}%`;
