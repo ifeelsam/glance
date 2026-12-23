@@ -302,10 +302,9 @@
   }, () => { fleet.replaceChildren(el('b', {}, 'Server')); });
 
   // ---------- Setup check: shown only when there is something to fix ----------
-  // A container you decided not to put on the page can be hidden, for good in this
-  // browser, so a note shows until you have seen it once.
+  // "Don't show this again" is kept by the server, so it holds on every device. It
+  // is for helpers and workers that are not apps, such as Nextcloud AIO's containers.
   let setup = null, showHidden = false;
-  const hiddenNotes = () => { try { return JSON.parse(store.get('setup-hidden')) || []; } catch { return []; } };
   const copy = text => {
     const button = el('button', { type: 'button', class: 'btn' }, 'Copy config');
     button.addEventListener('click', async () => {
@@ -314,25 +313,30 @@
     });
     return button;
   };
+  async function ignore(found, on, button) {
+    button.disabled = true;
+    const res = await fetch('/api/setup/ignore', { method: 'POST', body: new URLSearchParams({ name: found.container, ignore: on ? '1' : '0' }) }).catch(() => null);
+    if (res?.ok) { found.ignored = on; drawSetup(); return; }
+    button.disabled = false;
+    button.textContent = 'Could not save';
+  }
   function drawSetup() {
-    const box = $('setup'), skip = new Set(showHidden ? [] : hiddenNotes());
-    const found = setup.found.filter(f => !skip.has(f.container)), away = setup.found.length - found.length;
-    box.hidden = !setup.mismatches.length && !found.length;
-    const hide = name => {
-      const hide = el('button', { type: 'button', class: 'textual quiet' }, 'Hide');
-      hide.setAttribute('aria-label', `Hide the note about ${name}`);
-      hide.addEventListener('click', () => { store.set('setup-hidden', JSON.stringify([...new Set([...hiddenNotes(), name])])); drawSetup(); });
-      return hide;
-    };
+    const box = $('setup');
+    const shown = setup.found.filter(f => !f.ignored || showHidden), away = setup.found.filter(f => f.ignored).length;
+    box.hidden = !setup.mismatches.length && !shown.length;
     box.replaceChildren(el('ul', { class: 'fixes' },
       ...setup.mismatches.map(m => el('li', {},
         el('span', {}, el('b', {}, `${m.service} may have the wrong port`), el('small', {}, `The config says ${m.configured}, but the container publishes ${m.suggested.join(' or ')}`)),
         copy(m.suggested[0]))),
-      ...found.map(f => el('li', {},
-        el('span', {}, el('b', {}, `${f.container} isn’t on this page`), el('small', {}, `It’s running with port ${f.port} open. Add it to "services" in the config, or hide this note.`)),
-        el('span', { class: 'acts' }, hide(f.container), copy(f.snippet))))),
-      away && !showHidden ? el('button', { type: 'button', class: 'textual quiet' }, `Show ${away} hidden`) : null);
-    box.querySelector(':scope > .textual')?.addEventListener('click', () => { showHidden = true; drawSetup(); });
+      ...shown.map(f => {
+        const button = el('button', { type: 'button', class: 'textual quiet' }, f.ignored ? 'Show again' : 'Don’t show again');
+        button.addEventListener('click', () => ignore(f, !f.ignored, button));
+        return el('li', { class: f.ignored ? 'muted' : '' },
+          el('span', {}, el('b', {}, `${f.container} isn’t on this page`), el('small', {}, f.ignored ? 'You chose not to be told about this one.' : `It’s running with port ${f.port} open. Add it to "services" in the config, or choose Don’t show again for helpers that are not apps.`)),
+          el('span', { class: 'acts' }, button, f.ignored ? null : copy(f.snippet)));
+      })),
+      away && !showHidden ? el('button', { type: 'button', class: 'textual quiet more-hidden' }, `Show ${away} hidden`) : null);
+    box.querySelector(':scope > .more-hidden')?.addEventListener('click', () => { showHidden = true; drawSetup(); });
   }
   if (local && page.memory === 'true') poll('/widgets/setup', 300, data => { setup = data; drawSetup(); });
 })();

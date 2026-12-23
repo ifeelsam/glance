@@ -19,6 +19,9 @@ type Found struct {
 	Container string `json:"container"`
 	Port      int    `json:"port"`
 	Snippet   string `json:"snippet"`
+	// Ignored is set when someone chose "don't show this again". The page keeps it
+	// out of sight, and can still list it so the choice can be undone.
+	Ignored bool `json:"ignored,omitempty"`
 }
 
 type Setup struct {
@@ -49,9 +52,7 @@ func (c dockerContainer) published() []int {
 
 // compare finds local URLs whose port their container does not publish, and
 // containers with open ports that the config does not mention. Containers on the
-// host network publish nothing, so they are never reported. Nextcloud AIO starts
-// a dozen helper containers of its own (apache, database, redis, ...) and manages
-// them itself, so they are never offered as apps. The control center lists them.
+// host network publish nothing, so they are never reported.
 func compare(services []Service, containers []dockerContainer) Setup {
 	out := Setup{Mismatches: []Mismatch{}, Found: []Found{}}
 	byName := map[string]dockerContainer{}
@@ -89,7 +90,7 @@ func compare(services []Service, containers []dockerContainer) Setup {
 	}
 	for name, c := range byName {
 		ports := c.published()
-		if known[name] || len(ports) == 0 || strings.Contains(name, "homelab-docker") || strings.HasPrefix(name, "nextcloud-aio-") || slices.ContainsFunc(ports, func(p int) bool { return usedPorts[p] }) {
+		if known[name] || len(ports) == 0 || strings.Contains(name, "homelab-docker") || slices.ContainsFunc(ports, func(p int) bool { return usedPorts[p] }) {
 			continue
 		}
 		out.Found = append(out.Found, Found{Container: name, Port: ports[0]})
@@ -99,7 +100,7 @@ func compare(services []Service, containers []dockerContainer) Setup {
 }
 
 // setupCheck reports config problems using the read-only Docker proxy.
-func setupCheck(cfg Config) func(context.Context) (any, error) {
+func setupCheck(cfg Config, m *Monitor) func(context.Context) (any, error) {
 	return func(ctx context.Context) (any, error) {
 		var list []dockerContainer
 		if err := (API{URL: cfg.Docker.Read}).get(ctx, "/containers/json", "", "", &list); err != nil {
@@ -114,6 +115,7 @@ func setupCheck(cfg Config) func(context.Context) (any, error) {
 			}
 		}
 		for i, f := range out.Found {
+			out.Found[i].Ignored = m.ignoring(f.Container)
 			b, err := json.Marshal(Service{Name: f.Container, Group: "Other", Local: "http://" + host + ":" + strconv.Itoa(f.Port), Container: f.Container})
 			if err != nil {
 				return nil, err

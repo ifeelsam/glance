@@ -181,8 +181,58 @@ func TestCompare(t *testing.T) {
 	if len(got.Mismatches) != 1 || got.Mismatches[0].Suggested[0] != "http://myserver:8085/x" {
 		t.Fatalf("%+v", got.Mismatches)
 	}
-	if len(got.Found) != 1 || got.Found[0].Container != "new" {
-		t.Fatalf("%+v", got.Found)
+	names := []string{}
+	for _, f := range got.Found {
+		names = append(names, f.Container)
+	}
+	if strings.Join(names, " ") != "new nextcloud-aio-apache nextcloud-aio-mastercontainer" {
+		t.Fatalf("%v", names)
+	}
+}
+
+func TestIgnoredNotes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	m := newMonitor(path)
+	if m.ignoring("flaresolverr") {
+		t.Fatal("nothing is hidden at first")
+	}
+	if err := m.ignore("flaresolverr", true); err != nil {
+		t.Fatal(err)
+	}
+	if !newMonitor(path).ignoring("flaresolverr") {
+		t.Error("a hidden note must stay hidden after a restart")
+	}
+	for _, bad := range []string{"", "../etc", "a b", strings.Repeat("a", 200)} {
+		if m.ignore(bad, true) == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+	m.ignore("flaresolverr", false)
+	if newMonitor(path).ignoring("flaresolverr") {
+		t.Error("showing it again must stick")
+	}
+
+	// The button works from the home network, through the real route, and only by POST.
+	config := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(config, []byte(`{"title":"t","docker":{"read":"http://127.0.0.1:1"}}`), 0o600)
+	mux := http.NewServeMux()
+	containerRoutes(mux, config, func() {}, m)
+	post := func(body string) int {
+		r := httptest.NewRequest("POST", "/api/setup/ignore", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr, r.Host = "192.168.1.20:5555", "192.168.1.5:7070"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := post("name=flaresolverr&ignore=1"); code != http.StatusNoContent || !m.ignoring("flaresolverr") {
+		t.Fatalf("hide: %d", code)
+	}
+	if code := post("name=flaresolverr&ignore=0"); code != http.StatusNoContent || m.ignoring("flaresolverr") {
+		t.Fatalf("show again: %d", code)
+	}
+	if code := post("name=..%2Fx"); code != http.StatusBadRequest {
+		t.Errorf("bad name: %d", code)
 	}
 }
 

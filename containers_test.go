@@ -40,7 +40,7 @@ func TestContainerControls(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	started := 0
-	containerRoutes(mux, config, func() { started++ })
+	containerRoutes(mux, config, func() { started++ }, newMonitor(""))
 
 	do := func(method, path, password string, headers map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://192.168.1.38:7070"+path, nil)

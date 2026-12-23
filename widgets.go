@@ -48,7 +48,7 @@ func widgets(c Config, m *Monitor) []widget {
 		{"activity", func(context.Context) (any, error) { return m.events(), nil }},
 	}
 	if c.Docker.Read != "" {
-		list = append(list, widget{"setup", setupCheck(c)}, widget{"memory", containerMemory(c.Docker.Read)})
+		list = append(list, widget{"setup", setupCheck(c, m)}, widget{"memory", containerMemory(c.Docker.Read)})
 	}
 	if a := c.Widgets.Audiobookshelf; a.set() {
 		list = append(list, widget{"audiobookshelf", listening(a)})

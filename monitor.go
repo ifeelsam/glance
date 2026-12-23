@@ -112,6 +112,8 @@ type memory struct {
 	Services map[string]*record `json:"services"`
 	Events   []Event            `json:"events"`
 	Alerts   map[string]bool    `json:"alerts"`
+	// Ignored holds containers whose "isn't on this page" note was dismissed.
+	Ignored map[string]bool `json:"ignored,omitempty"`
 }
 
 // Monitor checks services in the background, remembers what happened and says
@@ -228,6 +230,34 @@ func (m *Monitor) limit(key string, value, high, low float64, message string) []
 		delete(m.state.Alerts, key)
 	}
 	return nil
+}
+
+func (m *Monitor) ignoring(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state.Ignored[name]
+}
+
+// ignore remembers, or forgets, that a container needs no note on the page.
+func (m *Monitor) ignore(name string, on bool) error {
+	if !containerName.MatchString(name) {
+		return errors.New("not a container name")
+	}
+	m.mu.Lock()
+	if on {
+		if len(m.state.Ignored) >= 300 {
+			m.mu.Unlock()
+			return errors.New("too many hidden notes")
+		}
+		if m.state.Ignored == nil {
+			m.state.Ignored = map[string]bool{}
+		}
+		m.state.Ignored[name] = true
+	} else {
+		delete(m.state.Ignored, name)
+	}
+	m.mu.Unlock()
+	return m.save()
 }
 
 func (m *Monitor) save() error {

@@ -376,7 +376,7 @@ func main() {
 	mux.HandleFunc("GET /art/jellyfin/{id}", artHandler(*configPath))
 	mux.HandleFunc("GET /tmdb/{size}/{file}", tmdbHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
-	containerRoutes(mux, *configPath, monitor.expect)
+	containerRoutes(mux, *configPath, monitor.expect, monitor)
 	playerRoutes(mux, *configPath, player)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("homelab-screen %s listening on %s", version, *addr)

@@ -249,10 +249,23 @@ func message(w http.ResponseWriter, status int, heading, text, back string) {
 	}
 }
 
+// ignoreHandler is the "don't show this again" button on a setup note. Only the
+// home network may press it, and all it does is hide a note.
+func ignoreHandler(m *Monitor) func(http.ResponseWriter, *http.Request, Config) {
+	return func(w http.ResponseWriter, r *http.Request, _ Config) {
+		name, on := r.FormValue("name"), r.FormValue("ignore") != "0"
+		if err := m.ignore(name, on); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // containerRoutes registers the control pages. Cross-origin POSTs are refused so
 // another site cannot use the browser's saved password. started is called after a
 // container was started or restarted.
-func containerRoutes(mux *http.ServeMux, configPath string, started func()) {
+func containerRoutes(mux *http.ServeMux, configPath string, started func(), m *Monitor) {
 	protect := http.NewCrossOriginProtection()
 	act := protect.Handler(guard(configPath, func(w http.ResponseWriter, r *http.Request, cfg Config) {
 		containerAction(w, r, cfg, started)
@@ -261,6 +274,7 @@ func containerRoutes(mux *http.ServeMux, configPath string, started func()) {
 	mux.Handle("GET /control", controlPage(configPath))
 	mux.Handle("GET /api/control", lanOnly(configPath, controlList))
 	mux.Handle("GET /api/control/summary", lanOnly(configPath, controlSummary))
+	mux.Handle("POST /api/setup/ignore", protect.Handler(lanOnly(configPath, ignoreHandler(m))))
 	mux.Handle("POST /api/control/check", protect.Handler(lanOnly(configPath, controlCheck)))
 	mux.Handle("POST /api/containers/{name}/update", protect.Handler(guard(configPath, controlUpdate)))
 	mux.Handle("POST /containers/{name}/{action}", act)
