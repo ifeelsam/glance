@@ -137,7 +137,7 @@ install_it() {
 	mkdir -p "$(dirname "$BIN")" "$(dirname "$UNIT")" "$CONF_DIR" "$SHARE_DIR"
 	install -m 755 "$tmp/pkg/$NAME" "$BIN"
 	install -m 644 "$tmp/pkg/$NAME.service" "$UNIT"
-	for extra in config.example.json docker-proxy.yml README.md LICENSE install.sh; do
+	for extra in config.example.json docker-proxy.yml README.md SETUP.md LICENSE install.sh; do
 		[ -f "$tmp/pkg/$extra" ] && install -m 644 "$tmp/pkg/$extra" "$SHARE_DIR/$extra"
 	done
 

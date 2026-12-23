@@ -1,0 +1,300 @@
+# Setup guide and gotchas
+
+Everything that tends to trip people up when setting up Glance (the
+`homelab-screen` program), in one place. The [README](README.md) says what it
+does and how to install it; this says what to expect on a real server and what to
+do when something looks wrong.
+
+Contents: [Checklist](#checklist) · [Files and places](#files-and-places) ·
+[Config rules](#config-rules) · [Docker proxies](#docker-proxies) ·
+[Controlling containers](#controlling-containers-pairing) ·
+[Updating containers](#updating-containers-from-the-page) ·
+[Widgets and keys](#widgets-and-keys) · [Temperatures](#temperatures) ·
+[Setup notes under the tiles](#setup-notes-under-the-tiles) ·
+[Tunnel, Home and Away](#tunnel-home-and-away) ·
+[Troubleshooting](#troubleshooting) · [Odd processes](#odd-processes-on-the-server)
+
+## Checklist
+
+In order. Each step says what you should see.
+
+1. **Install.** `curl -fsSL https://github.com/ifeelsam/glance/releases/latest/download/install.sh | sudo sh`.
+   It ends with `Installed vX.Y.Z` (or `Upgraded vA to vB`). Open
+   `http://<server-ip>:7070`.
+2. **List your apps** in `/etc/homelab-screen/config.json` under `services`. Reload
+   the page; no restart needed.
+3. **Start the Docker proxies** (only if you want container lists, memory per
+   container, the setup check, or start and stop):
+   `docker compose -f /usr/local/share/homelab-screen/docker-proxy.yml up -d`.
+4. **Set `docker.read` and `docker.control`** in the config, then
+   `sudo systemctl restart homelab-screen`. The Server tile now says "N running".
+5. **Pair your browser** if you want to start, stop or restart containers
+   ([Controlling containers](#controlling-containers-pairing)).
+6. **Add widget keys** for the apps you want live tiles for
+   ([Widgets and keys](#widgets-and-keys)).
+7. **Optional:** `docker.update` for updating containers, `notify` for phone alerts.
+
+## Files and places
+
+| What | Where |
+|---|---|
+| Program | `/usr/local/bin/homelab-screen` |
+| Config (holds API keys) | `/etc/homelab-screen/config.json`, readable by root and the `homelab-screen` group only |
+| Example with every option, the proxy file, README, this guide, installer | `/usr/local/share/homelab-screen/` |
+| Uptime history, hidden setup notes | `/var/lib/homelab-screen/state.json` |
+| Paired devices and passkeys | `/var/lib/homelab-screen/devices.json` (next to the state file; flag `-devices` moves it) |
+| Service | `homelab-screen.service`, running as the system user `homelab-screen` |
+| Logs, including pairing codes | `journalctl -u homelab-screen -f` |
+| Version | `homelab-screen -version` |
+
+Upgrading never touches the config, the history or the paired devices.
+
+## Config rules
+
+- **Typos are errors.** Unknown keys are refused, so `"pubic"` stops the page from
+  loading and the server log names the file. Fix it and reload.
+- **Which changes need a restart.** Edits to your services show on a page refresh.
+  For anything else (Docker settings, `notify`, `disks`, widget keys), restart to be
+  sure: `sudo systemctl restart homelab-screen`. It takes a second.
+- **Empty `public`** means local only. **Empty `local`** means always use the public
+  link. An app with neither is listed without a link.
+- **`docker.password` is gone.** Older configs may still contain it. It is ignored,
+  and the log says so once at startup. Delete the line when you like.
+- **A `local` port that is wrong** makes an app look down even though it is fine.
+  The setup check notices when it can ([below](#setup-notes-under-the-tiles)).
+- **Self-signed certificates** are accepted for private IP addresses only.
+
+## Docker proxies
+
+Glance never touches the Docker socket itself. It talks to small
+`docker-socket-proxy` containers that expose only what each job needs, on the
+server's loopback address only. `docker-proxy.yml` starts all three:
+
+| Config key | Port | Lets Glance | Needed for |
+|---|---|---|---|
+| `docker.read` | `http://127.0.0.1:2375` | list containers, read stats and logs, ask registries about new images | the container list, memory per container, the setup check, update checks |
+| `docker.control` | `http://127.0.0.1:2376` | start and stop containers | start, stop, restart |
+| `docker.update` | `http://127.0.0.1:2377` | create, pull and replace containers | updating from the page |
+
+Gotchas:
+
+- **The proxies are not started by the installer.** Until you run the compose
+  file, the Memory widget shows an error (a 502 in the browser console) and the
+  Server tile says "No stats, see the log". That is not a bug: start the proxies.
+- **The compose file is in `/usr/local/share/homelab-screen/`.** It is replaced by
+  every upgrade, so a new release can add a proxy. After an upgrade that mentions
+  one, run `docker compose -f /usr/local/share/homelab-screen/docker-proxy.yml up -d`
+  again.
+- **The update proxy is root-level access.** It can create containers, which means
+  anyone who can reach it on the server can become root. It listens on loopback
+  only. Leave `docker.update` empty if that is not worth it to you.
+- **Any process on the server can use the proxies.** That includes containers on the
+  host network. They have no password of their own.
+- **Removing them:** `docker compose -f docker-proxy.yml down`.
+
+## Controlling containers (pairing)
+
+There is no password. Listing and reading are open to anyone at home; changing
+anything needs a **paired device**.
+
+### What you can do without pairing
+
+At home, a browser can see the container list **if it opened Glance by an IP
+address, `localhost`, or a hostname you list**. If you use a hostname such as
+`http://myserver:7070`, add it:
+
+```json
+"docker": { "hosts": ["myserver"] }
+```
+
+Without it, the control center says "Containers are shown at home, or on a paired
+device", even though you are at home. This also protects against DNS tricks, so list
+only names you control.
+
+### Pairing a device, step by step
+
+1. Open the control center and press **Pair this device**. Give it a name.
+2. On the server, read the code: `journalctl -u homelab-screen -n 5`. You will see
+   `PAIRING: "Your PC" (...) asks to pair. Code: 482 913, good for 5 minutes.`
+3. Type the code in. The browser is paired until you remove it under **Devices**.
+
+An already paired device can approve a new one instead (check that both screens
+show the same four letters).
+
+### The plain HTTP trap
+
+**Pairing is refused over plain HTTP**, because anyone on the same Wi-Fi could copy
+the token as it goes by. The usual home address, `http://192.168.x.x:7070` or
+`http://myserver:7070`, is plain HTTP. You have three ways out:
+
+- **Use HTTPS.** Your Cloudflare Tunnel hostname already is. From home it counts as
+  "home" when your public IP matches, so pairing there works.
+- **Open `http://localhost:7070`** on the server itself.
+- **Accept the risk on a network only you use:** add `"allowHTTP": true` inside
+  `docker`, restart the service, and pair over HTTP.
+
+Passkeys work only over HTTPS or on `localhost`, never at an IP address. A passkey
+is made for one hostname and works there only.
+
+### What needs what
+
+| Action | Needs |
+|---|---|
+| See containers, stats, setup notes, press "Don't show again" | being at home |
+| Start, stop, restart, read logs | a paired device (at home) |
+| Update, approve or remove devices, remove passkeys | a passkey check (at most once every 10 minutes per device) |
+| Any action away from home | `"away": "passkey"` and a passkey check. With `"off"` (the default) you can only look |
+
+The first passkey can be added only in the 15 minutes after a device was paired
+(the button is offered then). To add the first one later, pair the device again.
+
+### Odds and ends
+
+- **Pairing is rate limited:** 5 wrong codes end a request, 10 across requests pause
+  pairing for 15 minutes. The log says when.
+- **Lost or retired device:** open the control center on another paired device,
+  **Devices**, remove it. Its cookie stops working at once. With no paired device
+  left, pair again with a code from the log.
+- **Forget** on the current device signs it out.
+- **Anyone who can read the server log can pair.** They could already do more.
+- **Malware on a paired device** can use its cookie at home until you remove it.
+  Passkeys keep it from updating anything or acting away from home.
+
+## Updating containers from the page
+
+The **Update** button on a container is always visible when an update is ready.
+If it is pale, `docker.update` is empty, and pressing it shows the steps. To turn
+it on:
+
+1. Start the proxies, which includes the update proxy:
+   `docker compose -f /usr/local/share/homelab-screen/docker-proxy.yml up -d`
+2. In `/etc/homelab-screen/config.json`, inside `docker`, add
+   `"update": "http://127.0.0.1:2377"`.
+3. `sudo systemctl restart homelab-screen`.
+
+How it behaves:
+
+- Glance asks registries whether each image has something newer **at most once a
+  day**, and when you press **Check again**. Docker Hub limits anonymous lookups.
+- Updating pulls the new image, then replaces the container with one made the same
+  way: name, volumes, ports, networks, environment and labels.
+- **Glance's own Docker access, and containers sharing another container's network,
+  cannot be updated from the page.** The page says so; use a terminal.
+- Updating needs a passkey check ([above](#what-needs-what)).
+- Images built locally, or pinned, show "built here or pinned" and are not offered
+  an update.
+
+## Widgets and keys
+
+`url` is always as the **server** sees it (often `http://localhost:PORT`), not the
+address you type in your browser. Keys stay on the server and never reach the page.
+
+| App | Key from | Permissions and flags |
+|---|---|---|
+| Audiobookshelf | your user's API token | progress and history are that user's. `"player": true` lets the page play books and **writes to that user's listening history**; keep the public address behind a login |
+| Immich | an **admin's** API key | `server.statistics`. For `"photos": true` also `memory.read` and `asset.view`. Only timeline pictures from "on this day" memories are shown |
+| Jellyfin | Dashboard, API Keys | `"titles": true` shows what is playing, with artwork |
+| Jellyseerr, Overseerr, Seerr | Settings, General, API key of an **admin** | `"titles": true` shows titles, posters and **who asked** |
+
+Gotchas:
+
+- **`photos` and `titles` are off by default** because anyone who can open the page
+  sees them. Turn them on only if that is fine for everyone who can reach it.
+- **Jellyseerr posters:** your server fetches them from TMDB's public image host, so
+  your browser never contacts TMDB. Without `titles` you still get the numbers and
+  the weekly chart, but no names or pictures.
+- **Jellyseerr wants an admin key** so the list of people can be read. With a normal
+  user's key, expect the counts but probably no "Who asks".
+- **A live tile turns plain when its app is down**, because stale numbers would
+  mislead. The tile comes back when the app does.
+- **Several copies of one app** (two Jellyfins): only the first gets the live tile.
+- **Developing on a Mac:** the Server widget reads Linux's `/proc`, so it answers
+  with an error off Linux. Everything else works.
+
+## Temperatures
+
+The control center draws a gauge for each temperature chip the kernel reports:
+CPU, NVMe drives, drives, GPU, board and so on. Each is filled up to the limit the
+chip itself reports and says Cool, Warm or Hot (Warm from 70% of the limit, Hot
+from 85%). Chips that give no limit use 95° for a CPU, 75° for NVMe, 55° for a
+drive, 90° for a GPU and 85° for anything else. The home Server tile shows the
+sensor closest to its own limit, so a hot drive is not hidden by a cool CPU.
+
+- **No gauges?** The server has no readable sensors, which is common on virtual
+  machines and some single-board computers. Check with
+  `ls /sys/class/hwmon/*/name` and `cat /sys/class/hwmon/hwmon*/temp*_input`.
+  Without a sensor there is nothing to draw.
+- Sensors that read 0 or above 150° are treated as not wired up and skipped.
+- **Alerts:** if you set `notify`, you are told when any sensor passes 85°C.
+
+## Setup notes under the tiles
+
+When the Docker read proxy is set up, a panel under the tiles points out:
+
+- **"X may have the wrong port"**: a service's `local` URL uses a port its container
+  does not publish. The note shows the likely fix. This is the usual reason an app
+  shows as down when it is running. Fix the port in the config. These notes cannot
+  be hidden, because they point at a real mistake.
+- **"X isn't on this page"**: a container has a port open to the network but no
+  tile. Press **Copy config** to get a `services` entry to paste, or:
+- **Don't show again** for containers that are helpers, not apps. The server
+  remembers it in `state.json`, so it holds on every device. **Show N hidden** lists
+  them with **Show again** to undo it. Hidden containers still appear in the control
+  center. Only someone at home can press it.
+
+Typical helpers: Nextcloud AIO's `nextcloud-aio-*` containers (apache, database,
+redis and so on, which AIO manages itself), `flaresolverr`, and other background
+workers. Containers on the host network publish no ports and are never listed.
+
+## Tunnel, Home and Away
+
+- **Cloudflare Tunnel:** point the public hostname at `http://localhost:7070`. If it
+  points at a LAN IP, every visitor looks like they are away. This assumes
+  `cloudflared` runs on the host or with host networking.
+- **Put Cloudflare Access (or another login) in front of the public hostname.** Links
+  and widgets have no login of their own, and anyone who can open the page sees
+  widget data, outage history and container names.
+- **Never port-forward 7070.** If the server has public IPv6, firewall the port.
+- **How "home" is decided:** a direct visit from a private address, or through the
+  tunnel from your home's public IPv4 or IPv6 /64, which the server learns from
+  `cloudflare.com/cdn-cgi/trace` every five minutes.
+- **A VPN or odd router** can fool it. Use the **Home / Away** switch at the top; the
+  one that matches the detection goes back to automatic.
+- **Public links are checked too**, so a dead tunnel shows up. This starts counting
+  once a public link has answered the server once, because some routers cannot reach
+  their own public address from inside.
+
+## Troubleshooting
+
+| You see | Cause | Fix |
+|---|---|---|
+| Service fails with `status=217/USER` | v0.1.1 used a service setting that clashed with its group | Upgrade to v0.1.2 or newer |
+| Memory widget error, "No stats, see the log" | The Docker read proxy is not running | Start the proxies and set `docker.read` |
+| An app is red but you know it runs | Wrong `local` port or address | Read the setup note, or `docker ps` for the real port |
+| Control center: "Containers are shown at home, or on a paired device" | Opened by a hostname that is not listed, or through the tunnel | Open by IP, or add the name to `docker.hosts`, or pair |
+| Pairing refused | Plain HTTP | HTTPS, localhost, or `docker.allowHTTP` |
+| No pairing code | Read the wrong log, or no permission | `sudo journalctl -u homelab-screen -n 20` |
+| Start, stop and restart buttons missing | `docker.control` is empty | Set it, restart |
+| Update button pale | `docker.update` is empty | [Steps above](#updating-containers-from-the-page) |
+| Update asks for a passkey | By design | Add one right after pairing, over HTTPS or localhost |
+| A tile shows plain numbers or nothing | Key missing, wrong `url`, or the app is down | Check `url` as the server sees it; read `journalctl` for the widget error |
+| Jellyseerr desk empty | Wrong key or URL | The log names the failing call (`seerr ...`) |
+| No gauges | No readable sensors | [Temperatures](#temperatures) |
+| "isn't on this page" for a helper | It publishes a port | Press **Don't show again** |
+| Wrong links away from home | Tunnel points at a LAN IP, or VPN | [Tunnel, Home and Away](#tunnel-home-and-away) |
+| Config error page | Unknown or misspelled key | The log names the file and key |
+
+When reporting a problem, include `homelab-screen -version` and the last lines of
+`journalctl -u homelab-screen -n 50`. Remove API keys first.
+
+## Odd processes on the server
+
+- **`coolforkit`, `coolforkit-ns`, `kit_spare_00N`:** Collabora Online, the office
+  editor Nextcloud AIO can run as an optional container. The `kit_spare` ones are
+  idle spares kept ready so documents open fast. They belong to the container, not
+  to Glance. If you do not edit documents in Nextcloud, turn Collabora off in the
+  AIO admin page and they go away.
+
+---
+
+Back to the [README](README.md).

@@ -14,6 +14,9 @@
 A home screen for self-hosted apps. Links switch between local and public
 URLs per visitor, broken apps stand out, and you can restart them from the page.
 
+**New to it, or something looks wrong?** Read [SETUP.md](SETUP.md): the setup
+checklist, pairing, the Docker proxies, widget keys, and a troubleshooting table.
+
 ## Install
 
 Works on any Linux server with systemd (Debian, Ubuntu, Fedora, Arch, Raspberry
@@ -41,6 +44,7 @@ local only, an empty `local` always uses the public URL. Other settings need a
 restart: `sudo systemctl restart homelab-screen`.
 
 Check on it with `systemctl status homelab-screen` and `journalctl -u homelab-screen -f`.
+The things that most often trip people up are in [SETUP.md](SETUP.md).
 
 ### Upgrade
 
@@ -197,7 +201,8 @@ helpers that are not apps, such as the `nextcloud-aio-*` ones that Nextcloud AIO
 starts. A note about one has a "Don't show this again" button. The server
 remembers the choice in its state file, so it holds on every device, and "Show
 hidden" lists them so you can undo it. Hidden containers still show in the control
-center. Only the home network can press the button.
+center. Only the home network can press the button. More in
+[SETUP.md](SETUP.md#setup-notes-under-the-tiles).
 
 ## Control center
 
@@ -207,7 +212,8 @@ limit the chip reports, with the word Cool, Warm or Hot beside the colour), and
 every container Docker runs, grouped by compose project, with its logo,
 state, CPU and memory. From there you can start, stop (press twice), restart,
 read logs and update. At home anyone can see the list; changing anything needs
-a paired device (below).
+a paired device (below). Pairing has a few traps, such as being refused over plain
+HTTP; see [SETUP.md](SETUP.md#controlling-containers-pairing).
 
 Start the socket proxies on the server:
 

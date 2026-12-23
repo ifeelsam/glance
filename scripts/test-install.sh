@@ -16,7 +16,7 @@ cd "$root"
 case "$(uname -m)" in x86_64 | amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 mkdir -p "$work/release/stage"
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -ldflags "-X main.version=v9.9.9" -o "$work/release/stage/homelab-screen" .
-for f in homelab-screen.service config.example.json docker-proxy.yml install.sh README.md; do cp "$f" "$work/release/stage/"; done
+for f in homelab-screen.service config.example.json docker-proxy.yml install.sh README.md SETUP.md; do cp "$f" "$work/release/stage/"; done
 tar -C "$work/release/stage" -czf "$work/release/homelab-screen_linux_$arch.tar.gz" .
 (cd "$work/release" && { shasum -a 256 homelab-screen_linux_*.tar.gz 2>/dev/null || sha256sum homelab-screen_linux_*.tar.gz; } >checksums.txt)
 
@@ -31,6 +31,7 @@ expect "systemd unit installed" "grep -q ExecStart $DESTDIR/etc/systemd/system/h
 refuse "the unit does not use DynamicUser" "grep -q '^DynamicUser' $DESTDIR/etc/systemd/system/homelab-screen.service"
 expect "the unit names its user and group" "grep -q '^User=homelab-screen' $DESTDIR/etc/systemd/system/homelab-screen.service && grep -q '^Group=homelab-screen' $DESTDIR/etc/systemd/system/homelab-screen.service"
 expect "installer kept for uninstall" "[ -f $DESTDIR/usr/local/share/homelab-screen/install.sh ]"
+expect "setup guide installed beside the readme" "[ -f $DESTDIR/usr/local/share/homelab-screen/SETUP.md ]"
 expect "starter config is valid JSON with a service" "python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))[\"services\"]' $etc/config.json"
 expect "next steps are printed" "grep -q 'Edit /etc/homelab-screen/config.json' $work/out.txt"
 

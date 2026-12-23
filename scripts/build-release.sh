@@ -14,7 +14,7 @@ for arch in amd64 arm64; do
 	mkdir -p "$stage"
 	(cd "$root" && GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath \
 		-ldflags "-s -w -X main.version=$version" -o "$stage/homelab-screen" .)
-	for file in homelab-screen.service config.example.json docker-proxy.yml install.sh README.md LICENSE; do
+	for file in homelab-screen.service config.example.json docker-proxy.yml install.sh README.md SETUP.md LICENSE; do
 		[ -f "$root/$file" ] && cp "$root/$file" "$stage/"
 	done
 	# Names carry no version, so ".../releases/latest/download/NAME" always works.
