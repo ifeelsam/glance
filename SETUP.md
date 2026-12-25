@@ -9,7 +9,7 @@ Contents: [Checklist](#checklist) · [Files and places](#files-and-places) ·
 [Config rules](#config-rules) · [Docker proxies](#docker-proxies) ·
 [Controlling containers](#controlling-containers-pairing) ·
 [Updating containers](#updating-containers-from-the-page) ·
-[Widgets and keys](#widgets-and-keys) · [Files](#files) · [Temperatures](#temperatures) ·
+[Widgets and keys](#widgets-and-keys) · [Unsplash](#unsplash-backgrounds) · [Files](#files) · [Temperatures](#temperatures) ·
 [Setup notes under the tiles](#setup-notes-under-the-tiles) ·
 [Tunnel, Home and Away](#tunnel-home-and-away) ·
 [Troubleshooting](#troubleshooting) · [Odd processes](#odd-processes-on-the-server)
@@ -33,6 +33,39 @@ In order. Each step says what you should see.
 6. **Add widget keys** for the apps you want live tiles for
    ([Widgets and keys](#widgets-and-keys)).
 7. **Optional:** `docker.update` for updating containers, `notify` for phone alerts.
+
+## Unsplash backgrounds
+
+The Background sheet offers **Unsplash** once you give Glance a key. It is free:
+
+1. Sign in at [unsplash.com/developers](https://unsplash.com/developers) and press
+   **New Application**. Accept the terms and give it any name.
+2. Copy the **Access Key**. Not the Secret key: that one must stay secret and Glance
+   does not need it.
+3. Put it in the config and restart:
+
+   ```json
+   "widgets": { "unsplash": { "key": "your-access-key" } }
+   ```
+
+4. Open the Background sheet (the picture button), choose **Unsplash**, and type a
+   topic such as `mountains`, or pick one from the list.
+
+How it behaves:
+
+- **One photo a day per topic.** **Show another** brings a new one, at most one every
+  few seconds. A new application is in Unsplash's "demo" mode, which allows 50
+  requests an hour, which is plenty for this.
+- **The key stays on the server.** The server asks Unsplash for the photo; your browser
+  never sees the key.
+- **Your browser loads the picture from Unsplash's own address,** because Unsplash's
+  rules require it. That means Unsplash can see that your browser asked for it.
+  Photos you upload and Immich photos do not do this.
+- **The photographer is credited** in the corner, linked, as Unsplash requires, and
+  each photo shown is counted with Unsplash as a download, also required.
+- **If Unsplash says no later in the day,** today's photo stays rather than showing an
+  error.
+- **Your choice is per browser,** like the other backgrounds.
 
 ## Files and places
 
@@ -195,6 +228,7 @@ address you type in your browser. Keys stay on the server and never reach the pa
 | Audiobookshelf | your user's API token | progress and history are that user's. `"player": true` lets the page play books and **writes to that user's listening history**; keep the public address behind a login |
 | Immich | an **admin's** API key | `server.statistics`. For `"photos": true` also `memory.read` and `asset.view`. Only timeline pictures from "on this day" memories are shown. For `"background": true` also `asset.read` and `album.read`: favourites or one album, never archived, hidden or locked pictures |
 | Jellyfin | Dashboard, API Keys | `"titles": true` shows what is playing, with artwork |
+| Unsplash | unsplash.com/developers, **Access Key** | Only for the Background sheet. See [Unsplash backgrounds](#unsplash-backgrounds) |
 | Jellyseerr, Overseerr, Seerr | Settings, General, API key of an **admin** | `"titles": true` shows titles, posters and **who asked** |
 
 Gotchas:
@@ -344,6 +378,7 @@ workers. Containers on the host network publish no ports and are never listed.
 | Files tile missing | `files` is empty in the config | Add folders, restart |
 | "isn't on this page" for a helper | It publishes a port | Press **Don't show again** |
 | Background sheet has no "Immich photos" | `"background": true` is missing from the Immich widget | Add it and reload |
+| Unsplash: "did not answer" | A wrong key (the Secret key does not work), or 50 requests used this hour | Use the Access Key; wait an hour; the log has the reason |
 | Immich background says "did not answer" | The key lacks `asset.read` or `album.read` | Add them to the key; the log shows the failing call |
 | Uploaded background gone | Another browser, or site data was cleared | Uploads live in each browser; add them again |
 | Wrong links away from home | Tunnel points at a LAN IP, or VPN | [Tunnel, Home and Away](#tunnel-home-and-away) |

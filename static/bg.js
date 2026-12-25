@@ -1,18 +1,18 @@
 // The home page background: a colour, a gradient, pictures you upload (kept in
-// this browser only) or your Immich photos (fetched by the server). Chosen in the
+// this browser only), your Immich photos (fetched by the server) or an Unsplash photo. Chosen in the
 // Background sheet, remembered per browser. Dim and blur keep text readable.
 (() => {
   const { el, store, icon } = Home;
   const $ = id => document.getElementById(id);
   const backdrop = $('backdrop'), sheet = $('bg');
   if (!backdrop || !sheet) return;
-  const hasImmich = document.body.dataset.backdrop === 'true';
+  const hasImmich = document.body.dataset.backdrop === 'true', hasUnsplash = document.body.dataset.unsplash === 'true';
 
-  const FALLBACK = { source: 'default', colour: '#2b5560', from: '#1e3c72', to: '#2a5298', angle: 135, dim: 40, blur: 0, album: '', shift: 0 };
+  const FALLBACK = { source: 'default', colour: '#2b5560', from: '#1e3c72', to: '#2a5298', angle: 135, dim: 40, blur: 0, album: '', shift: 0, topic: 'nature' };
   const read = () => { try { return { ...FALLBACK, ...JSON.parse(store.get('bg')) }; } catch { return { ...FALLBACK }; } };
   let cfg = read();
   const save = () => store.set('bg', JSON.stringify(cfg));
-  const photo = () => cfg.source === 'upload' || cfg.source === 'immich';
+  const photo = () => cfg.source === 'upload' || cfg.source === 'immich' || cfg.source === 'unsplash';
   const day = Math.floor(Date.now() / 864e5);
   // The same picture all day, and another when you ask for one.
   const pick = list => list[(day + cfg.shift) % list.length];
@@ -77,13 +77,27 @@
     return ids;
   };
 
-  let applied = false;
+  // Unsplash asks for the photographer's name, linked, wherever a photo is shown.
+  const credit = el('p', { class: 'credit', hidden: '' });
+  document.body.append(credit);
+  const giveCredit = p => {
+    credit.hidden = !p;
+    if (p) credit.replaceChildren('Photo by ', el('a', { href: p.link, target: '_blank', rel: 'noopener' }, p.name), ' on ', el('a', { href: p.home, target: '_blank', rel: 'noopener' }, 'Unsplash'));
+  };
+  async function unsplash(another) {
+    const res = await fetch(`/bg/unsplash?query=${encodeURIComponent(cfg.topic)}${another ? '&new=1' : ''}`).catch(() => null);
+    if (!res?.ok) throw new Error((await res?.json().catch(() => null))?.message || 'Unsplash did not answer.');
+    return res.json();
+  }
+
+  let applied = false, askAnother = false;
   async function apply() {
     const mine = ++runs, first = !applied;
     applied = true;
     backdrop.style.setProperty('--dim', photo() ? cfg.dim : 0);
     backdrop.style.setProperty('--blur', photo() ? cfg.blur : 0);
     problem('');
+    if (cfg.source !== 'unsplash') giveCredit(null);
     const on = yes => { backdrop.hidden = !yes; document.body.classList.toggle('has-bg', yes); };
     try {
       if (cfg.source === 'solid') { on(true); show(cfg.colour, null, first); }
@@ -104,6 +118,13 @@
         if (!ids.length) { clear(); on(false); problem('Nothing to show there yet.'); return; }
         on(true);
         show(null, `/bg/immich/${encodeURIComponent(pick(ids))}`);
+      } else if (cfg.source === 'unsplash' && hasUnsplash) {
+        const p = await unsplash(askAnother);
+        askAnother = false;
+        if (mine !== runs) return;
+        on(true);
+        show(null, p.url);
+        giveCredit(p);
       } else { clear(); on(false); }
     } catch (error) { clear(); on(false); problem(error.message); }
   }
@@ -115,7 +136,7 @@
   problem = text => { status.textContent = text; };
 
   const source = el('select', { id: 'bg-source', 'aria-label': 'Source' },
-    ...[['default', 'Default'], ['solid', 'Solid colour'], ['gradient', 'Colour gradient'], ['upload', 'Upload images'], hasImmich && ['immich', 'Immich photos']]
+    ...[['default', 'Default'], ['solid', 'Solid colour'], ['gradient', 'Colour gradient'], ['upload', 'Upload images'], hasImmich && ['immich', 'Immich photos'], hasUnsplash && ['unsplash', 'Unsplash']]
       .filter(Boolean).map(([value, text]) => el('option', { value }, text)));
 
   const slider = (label, key, max, unit) => {
@@ -193,6 +214,12 @@
   }
   const another = el('button', { type: 'button', class: 'btn' }, 'Show another');
   another.addEventListener('click', () => { cfg.shift++; save(); apply(); });
+  // unsplash
+  const topics = el('datalist', { id: 'bg-topics' }, ...['nature', 'mountains', 'ocean', 'forest', 'city', 'architecture', 'space', 'minimal', 'texture', 'abstract', 'travel', 'night'].map(t => el('option', { value: t })));
+  const topic = el('input', { type: 'text', list: 'bg-topics', maxlength: 60, placeholder: 'Any topic, such as mountains', 'aria-label': 'Topic', autocomplete: 'off', spellcheck: 'false' });
+  topic.addEventListener('change', () => { cfg.topic = topic.value.trim(); save(); apply(); });
+  const fresh = el('button', { type: 'button', class: 'btn' }, 'Show another');
+  fresh.addEventListener('click', () => { askAnother = true; apply(); });
   const dim = slider('Dim', 'dim', 80, '%'), blur = slider('Blur', 'blur', 24, 'px');
 
   const panels = {
@@ -200,6 +227,7 @@
     gradient: el('div', { class: 'panel-b' }, from.node, to.node, el('label', { class: 'field' }, el('span', {}, 'Angle'), angle), gradients),
     upload: el('div', { class: 'panel-b' }, file, thumbs, el('p', { class: 'note' }, 'Pictures stay in this browser and are not sent anywhere. Big ones are shrunk so the page stays fast. With several, one shows each day.')),
     immich: el('div', { class: 'panel-b' }, album, another, el('p', { class: 'note' }, 'Your own photos, fetched by the server. One shows each day.')),
+    unsplash: el('div', { class: 'panel-b' }, el('label', { class: 'field' }, el('span', {}, 'Topic'), topic, topics), fresh, el('p', { class: 'note' }, 'One photo a day from unsplash.com, credited in the corner. Your browser loads it from Unsplash, which can see that you did.')),
   };
   const looks = el('div', { class: 'panel-b' }, dim.node, blur.node);
   const reset = el('button', { type: 'button', class: 'textual' }, 'Reset');
@@ -215,7 +243,8 @@
     el('div', { class: 'row' }, reset, close)));
 
   function draw() {
-    source.value = hasImmich || cfg.source !== 'immich' ? cfg.source : 'default';
+    source.value = [...source.options].some(o => o.value === cfg.source) ? cfg.source : 'default';
+    topic.value = cfg.topic;
     solid.sync(); from.sync(); to.sync(); angle.value = cfg.angle; dim.sync(); blur.sync(); drawPresets();
     for (const [name, node] of Object.entries(panels)) node.hidden = name !== cfg.source;
     looks.hidden = !photo();

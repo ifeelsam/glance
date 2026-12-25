@@ -98,7 +98,8 @@ If you would rather not run a script, or have no systemd: download
   text stays readable. The choice is kept per browser. Uploaded pictures stay in
   that browser and are never sent to the server; big ones are shrunk first, and with
   several one shows each day. Immich photos are fetched by the server and need
-  `"background": true` on the Immich widget (below).
+  `"background": true` on the Immich widget (below). An Unsplash photo needs a free
+  key in `widgets.unsplash.key`; see [SETUP.md](SETUP.md#unsplash-backgrounds).
 - Light or dark follows your system.
 - **Motion** only happens when something does: an app that dies turns red from
   its logo, a restart runs a ring round its tile, and opening an app grows its
@@ -124,6 +125,7 @@ If you would rather not run a script, or have no systemd: download
 | Immich, `"background": true` | Your favourites, or an album, as the page background | The key also needs `asset.read`, `album.read` and `asset.view` |
 | Jellyfin | How many are playing, library counts | Dashboard, API Keys |
 | Jellyfin, `"titles": true` | What is playing, its artwork and how far along | Nothing more |
+| Unsplash background | One photo a day from a topic you choose, with the photographer credited | A free Access Key from unsplash.com/developers, as `widgets.unsplash.key` |
 | Jellyseerr (or Overseerr, Seerr) | Requests waiting, on the way, and in the library. Opens the request desk | An admin's API key: Settings, General |
 | Jellyseerr, `"titles": true` | Titles, posters and who asked, on the tile and the desk | Nothing more |
 | Server | CPU, memory, disks, network, a temperature gauge per chip | Nothing. Linux only. Add mounts to `disks` |

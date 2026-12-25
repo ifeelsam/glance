@@ -35,3 +35,8 @@
 .thumb .icon { width: 14px; height: 14px; stroke-width: 3; }
 .bgsheet .note { color: var(--dim); font-size: .9375rem; }
 @media (max-width: 40rem) { .tools .round { width: 48px; height: 48px; } }
+
+/* Unsplash asks for the photographer's name wherever a photo is shown. */
+.credit { position: fixed; z-index: 2; left: 12px; bottom: 12px; margin: 0; padding: .3rem .8rem; border-radius: 16px; font-size: .8125rem; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(8px); }
+.credit a { text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+@media (max-width: 40rem) { .credit { bottom: calc(92px + env(safe-area-inset-bottom)); } }

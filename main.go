@@ -35,10 +35,11 @@ type Config struct {
 	Title    string    `json:"title"`
 	Services []Service `json:"services"`
 	Widgets  struct {
-		Audiobookshelf API `json:"audiobookshelf"`
-		Immich         API `json:"immich"`
-		Jellyfin       API `json:"jellyfin"`
-		Jellyseerr     API `json:"jellyseerr"`
+		Audiobookshelf API      `json:"audiobookshelf"`
+		Immich         API      `json:"immich"`
+		Jellyfin       API      `json:"jellyfin"`
+		Jellyseerr     API      `json:"jellyseerr"`
+		Unsplash       Unsplash `json:"unsplash"`
 	} `json:"widgets"`
 	Docker Docker `json:"docker"`
 	// Disks are mount points shown in the server room; "/" by default.
@@ -282,6 +283,7 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) 
 			"Memory":   cfg.Docker.Read != "",
 			"Photos":   cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Photos,
 			"Backdrop": cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Background,
+			"Unsplash": cfg.Widgets.Unsplash.Key != "",
 			"Status":   m.last(),
 			"Control":  cfg.Docker.enabled(),
 			"Docker":   cfg.Docker.Read != "",
@@ -409,6 +411,7 @@ func main() {
 	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
 	mux.HandleFunc("GET /photos/{id}", photoHandler(*configPath))
+	mux.HandleFunc("GET /bg/unsplash", unsplashHandler(*configPath))
 	mux.HandleFunc("GET /bg/immich/albums", background(*configPath, bgAlbums))
 	mux.HandleFunc("GET /bg/immich/list", background(*configPath, bgList))
 	mux.HandleFunc("GET /bg/immich/{id}", bgImage(*configPath))
