@@ -270,6 +270,7 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) 
 			"Rest":     rest(list),
 			"Memory":   cfg.Docker.Read != "",
 			"Photos":   cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Photos,
+			"Backdrop": cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Background,
 			"Status":   m.last(),
 			"Control":  cfg.Docker.enabled(),
 			"Docker":   cfg.Docker.Read != "",
@@ -385,6 +386,9 @@ func main() {
 	mux.HandleFunc("GET /status", statusHandler(monitor))
 	mux.HandleFunc("GET /covers/{id}", coverHandler(*configPath))
 	mux.HandleFunc("GET /photos/{id}", photoHandler(*configPath))
+	mux.HandleFunc("GET /bg/immich/albums", background(*configPath, bgAlbums))
+	mux.HandleFunc("GET /bg/immich/list", background(*configPath, bgList))
+	mux.HandleFunc("GET /bg/immich/{id}", bgImage(*configPath))
 	mux.HandleFunc("GET /art/jellyfin/{id}", artHandler(*configPath))
 	mux.HandleFunc("GET /tmdb/{size}/{file}", tmdbHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))

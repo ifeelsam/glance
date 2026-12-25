@@ -21,6 +21,9 @@ type API struct {
 	Player bool `json:"player"`
 	// Photos shows pictures from this day in past years. Only Immich uses it.
 	Photos bool `json:"photos"`
+	// Background lets the page use these photos, picked in its Background sheet.
+	// Only Immich uses it.
+	Background bool `json:"background"`
 	// Titles names what people watch or request, with pictures. Only Jellyfin and
 	// Jellyseerr use it.
 	Titles bool `json:"titles"`

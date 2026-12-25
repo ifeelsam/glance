@@ -1,0 +1,37 @@
+/* The home page background: a colour, a gradient, a picture, and how much to dim it. */
+#backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+#backdrop .layer { position: absolute; inset: -40px; background-size: cover; background-position: center; opacity: 0; transition: opacity .9s ease; filter: blur(calc(var(--blur, 0) * 1px)); }
+#backdrop .layer.on { opacity: 1; }
+#backdrop .layer.now { transition: none; }
+/* The page's own colour over the picture, so text keeps its contrast in light and dark. */
+#backdrop::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) calc(var(--dim, 0) * 1%), transparent); }
+.has-bg .brand, .has-bg h1, .has-bg #notes { text-shadow: 0 1px 14px color-mix(in srgb, var(--bg) 75%, transparent); }
+.has-bg .app.shut { background: color-mix(in srgb, var(--tile) 70%, transparent); backdrop-filter: blur(12px); }
+.has-bg .app.server { background: color-mix(in srgb, var(--bg) 45%, transparent) !important; backdrop-filter: blur(14px); box-shadow: none; }
+
+.tools .round { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--field); }
+.tools .round:hover { background: var(--tile-up); }
+
+/* The sheet */
+.bgsheet { width: min(27rem, calc(100vw - 2rem)); max-height: min(90vh, 46rem); overflow: auto; }
+.bgsheet .step { gap: 1rem; }
+.bgsheet header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.bgsheet select { height: 52px; width: 100%; padding: 0 1.2rem; border: 0; border-radius: 26px; background: var(--field); color: inherit; font: inherit; }
+.bgsheet .panel-b { display: grid; gap: .85rem; }
+.bgsheet .panel-b[hidden] { display: none; }
+.bgsheet .field { display: grid; gap: .4rem; }
+.bgsheet .inline { display: flex; align-items: center; gap: .75rem; }
+.bgsheet input[type=color] { flex: none; width: 56px; height: 44px; padding: 3px; border-radius: 12px; cursor: pointer; }
+.bgsheet input[type=range] { height: 28px; padding: 0; background: none; accent-color: var(--text); width: 100%; }
+.bgsheet output { min-width: 2.5rem; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .25), 0 0 0 1px rgb(0 0 0 / .15); }
+.swatch.wide { width: 64px; border-radius: 18px; }
+.swatch[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
+.thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.thumbs:empty { display: none; }
+.thumb { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: var(--field) center / cover; }
+.thumb button { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgb(0 0 0 / .65); color: #fff; }
+.thumb .icon { width: 14px; height: 14px; stroke-width: 3; }
+.bgsheet .note { color: var(--dim); font-size: .9375rem; }
+@media (max-width: 40rem) { .tools .round { width: 48px; height: 48px; } }

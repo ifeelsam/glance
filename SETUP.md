@@ -192,13 +192,13 @@ address you type in your browser. Keys stay on the server and never reach the pa
 | App | Key from | Permissions and flags |
 |---|---|---|
 | Audiobookshelf | your user's API token | progress and history are that user's. `"player": true` lets the page play books and **writes to that user's listening history**; keep the public address behind a login |
-| Immich | an **admin's** API key | `server.statistics`. For `"photos": true` also `memory.read` and `asset.view`. Only timeline pictures from "on this day" memories are shown |
+| Immich | an **admin's** API key | `server.statistics`. For `"photos": true` also `memory.read` and `asset.view`. Only timeline pictures from "on this day" memories are shown. For `"background": true` also `asset.read` and `album.read`: favourites or one album, never archived, hidden or locked pictures |
 | Jellyfin | Dashboard, API Keys | `"titles": true` shows what is playing, with artwork |
 | Jellyseerr, Overseerr, Seerr | Settings, General, API key of an **admin** | `"titles": true` shows titles, posters and **who asked** |
 
 Gotchas:
 
-- **`photos` and `titles` are off by default** because anyone who can open the page
+- **`photos`, `background` and `titles` are off by default** because anyone who can open the page
   sees them. Turn them on only if that is fine for everyone who can reach it.
 - **Jellyseerr posters:** your server fetches them from TMDB's public image host, so
   your browser never contacts TMDB. Without `titles` you still get the numbers and
@@ -282,6 +282,9 @@ workers. Containers on the host network publish no ports and are never listed.
 | Jellyseerr desk empty | Wrong key or URL | The log names the failing call (`seerr ...`) |
 | No gauges | No readable sensors | [Temperatures](#temperatures) |
 | "isn't on this page" for a helper | It publishes a port | Press **Don't show again** |
+| Background sheet has no "Immich photos" | `"background": true` is missing from the Immich widget | Add it and reload |
+| Immich background says "did not answer" | The key lacks `asset.read` or `album.read` | Add them to the key; the log shows the failing call |
+| Uploaded background gone | Another browser, or site data was cleared | Uploads live in each browser; add them again |
 | Wrong links away from home | Tunnel points at a LAN IP, or VPN | [Tunnel, Home and Away](#tunnel-home-and-away) |
 | Config error page | Unknown or misspelled key | The log names the file and key |
 

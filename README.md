@@ -93,6 +93,12 @@ If you would rather not run a script, or have no systemd: download
 - **Server** shows how many containers run, updates waiting, and CPU, memory, disk
   and the hottest temperature. It opens the control center, where you can also hide
   the stats.
+- **Background:** the picture button next to Home and Away. Pick a solid colour, a
+  gradient, pictures you upload, or your Immich photos, then dim or blur it so the
+  text stays readable. The choice is kept per browser. Uploaded pictures stay in
+  that browser and are never sent to the server; big ones are shrunk first, and with
+  several one shows each day. Immich photos are fetched by the server and need
+  `"background": true` on the Immich widget (below).
 - Light or dark follows your system.
 - **Motion** only happens when something does: an app that dies turns red from
   its logo, a restart runs a ring round its tile, and opening an app grows its
@@ -115,6 +121,7 @@ If you would rather not run a script, or have no systemd: download
 | Audiobookshelf | Current book and time left. Opens the listening room | `url` and `key`. Progress and history are that user's |
 | Immich | Photos, videos, storage | API key of an admin, with `server.statistics` |
 | Immich, `"photos": true` | A photo from this day in a past year | The key also needs `memory.read` and `asset.view` |
+| Immich, `"background": true` | Your favourites, or an album, as the page background | The key also needs `asset.read`, `album.read` and `asset.view` |
 | Jellyfin | How many are playing, library counts | Dashboard, API Keys |
 | Jellyfin, `"titles": true` | What is playing, its artwork and how far along | Nothing more |
 | Jellyseerr (or Overseerr, Seerr) | Requests waiting, on the way, and in the library. Opens the request desk | An admin's API key: Settings, General |
@@ -122,7 +129,7 @@ If you would rather not run a script, or have no systemd: download
 | Server | CPU, memory, disks, network, a temperature gauge per chip | Nothing. Linux only. Add mounts to `disks` |
 | Memory per container | RAM of every running container | `docker.read` and the read proxy below |
 
-`photos` and `titles` are off by default, because anyone who can open the page sees
+`photos`, `background` and `titles` are off by default, because anyone who can open the page sees
 them. For Jellyseerr that includes the names of the people who ask. Photos are the key owner's own Immich memories: only timeline pictures, never
 archived or locked ones, and the page can fetch no others. On days without any, the
 tile shows the counts.
