@@ -42,6 +42,7 @@
   {{else}}
     <li class="empty"><h2>No apps yet</h2><p>Add one to <code>services</code> in your config file, then reload.</p></li>
   {{end}}
+  {{if .Files}}<li class="app files"><a class="open" href="/files"><span class="logo"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="words"><strong>Files</strong><small></small></span></a></li>{{end}}
     <li class="app server" style="--rest: {{.Rest}}"><a class="open" href="/control" id="server"><span class="fleet" id="fleet"><b>Server</b></span><span class="figures" id="figures"></span><span class="label">Control center<svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span></a></li>
   </ul>
   <section class="panel" id="setup" aria-label="Setup check" hidden></section>

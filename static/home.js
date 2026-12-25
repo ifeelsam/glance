@@ -282,7 +282,7 @@
     serverTile.style.gridColumn = '';
     const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length;
     const gap = parseFloat(getComputedStyle(grid).columnGap) || 0, cell = (grid.clientWidth - gap * (cols - 1)) / cols;
-    const others = [...grid.querySelectorAll('.app[data-name]')];
+    const others = [...grid.querySelectorAll('.app:not(.server)')];
     if (!others.length || cols < 2) return;
     const last = Math.max(...others.map(a => a.offsetTop));
     let used = 0;

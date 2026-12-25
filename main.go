@@ -45,6 +45,8 @@ type Config struct {
 	Disks []string `json:"disks"`
 	// Notify is an ntfy topic, Discord webhook or similar URL for alerts.
 	Notify string `json:"notify"`
+	// Files are folders the Files page may browse, read only. Absolute paths.
+	Files []string `json:"files"`
 }
 
 // Link is one tile on the page.
@@ -71,6 +73,11 @@ func loadConfig(path string) (Config, error) {
 	}
 	if n := c.Notify; n != "" && !strings.HasPrefix(n, "https://") && !strings.HasPrefix(n, "http://") {
 		return c, fmt.Errorf("%s: notify must be an http or https URL", path)
+	}
+	for _, f := range c.Files {
+		if !filepath.IsAbs(f) {
+			return c, fmt.Errorf("%s: files must be absolute paths, such as \"/srv/media\" (got %q)", path, f)
+		}
 	}
 	if a := c.Docker.Away; a != "" && a != "off" && a != "passkey" {
 		return c, fmt.Errorf("%s: docker.away must be \"off\" or \"passkey\"", path)
@@ -104,8 +111,11 @@ func links(services []Service, local bool, live map[string]bool) []Link {
 
 // rest is how many of a phone's four columns are left after the last app, for
 // the server tile to fill. It needs at least two.
-func rest(list []Link) int {
+func rest(list []Link, files bool) int {
 	cells := 0
+	if files {
+		cells++ // the Files tile
+	}
 	for _, l := range list {
 		switch l.Live {
 		case "":
@@ -267,7 +277,8 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) 
 			"Local":    local,
 			"Detected": detected,
 			"Links":    list,
-			"Rest":     rest(list),
+			"Rest":     rest(list, len(cfg.Files) > 0),
+			"Files":    len(cfg.Files) > 0,
 			"Memory":   cfg.Docker.Read != "",
 			"Photos":   cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Photos,
 			"Backdrop": cfg.Widgets.Immich.set() && cfg.Widgets.Immich.Background,
@@ -294,6 +305,18 @@ func listeningPage(configPath string, home *atomic.Pointer[[]netip.Addr]) http.H
 			}
 		}
 		render(w, "listening.html", map[string]any{"Title": cfg.Title, "App": app}, err)
+	}
+}
+
+// filesPage is the file browser's shell. The listing itself needs a paired device.
+func filesPage(configPath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := loadConfig(configPath)
+		if err == nil && len(cfg.Files) == 0 {
+			message(w, http.StatusNotFound, "Files are not set up", "List the folders to browse in the config file, for example \"files\": [\"/srv/media\"]. See SETUP.md.", "/")
+			return
+		}
+		render(w, "files.html", map[string]any{"Title": cfg.Title}, err)
 	}
 }
 
@@ -392,7 +415,10 @@ func main() {
 	mux.HandleFunc("GET /art/jellyfin/{id}", artHandler(*configPath))
 	mux.HandleFunc("GET /tmdb/{size}/{file}", tmdbHandler(*configPath))
 	mux.HandleFunc("GET /widgets/{id}", widgetHandler(*configPath, monitor))
-	containerRoutes(mux, &gate{config: *configPath, keys: keys, homes: home}, monitor.expect, monitor)
+	g := &gate{config: *configPath, keys: keys, homes: home}
+	containerRoutes(mux, g, monitor.expect, monitor)
+	fileRoutes(mux, g)
+	mux.HandleFunc("GET /files", filesPage(*configPath))
 	playerRoutes(mux, *configPath, player)
 	server := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("homelab-screen %s listening on %s", version, *addr)

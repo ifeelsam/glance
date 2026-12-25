@@ -160,6 +160,29 @@ public address from inside.
 Anyone who can open the dashboard sees widget data, book covers, outage history,
 container names and ports. Keys never reach the browser.
 
+## Files
+
+List folders in the config and a **Files** tile opens a read-only browser for them:
+
+    "files": ["/srv/media", "/srv/backups"]
+
+Browse, filter, sort, switch between a list and a grid with thumbnails, and open
+a file to preview it: pictures, video and audio (with seeking), PDFs and text.
+Anything else downloads. Arrow keys move between files, and Back goes up a folder.
+Each folder is named by its last part, such as "media".
+
+- **Read only.** There is no upload, rename or delete.
+- **Only those folders.** A path with `..`, or a symlink that leads out of a folder,
+  is refused, even if it changes while a request is running. Dot files are hidden
+  until you tick "Hidden files".
+- **A paired device is needed**, as for container logs, because file names and
+  contents can be private. Away from home the usual away rules apply.
+- **HTML and scripts never run.** HTML is shown as text, other types download, and
+  everything is sent with `nosniff` and a sandbox header.
+- **The service must be allowed to read the folders.** It runs as the
+  `homelab-screen` user and cannot see `/home` by default. See
+  [SETUP.md](SETUP.md#files).
+
 ## Listening room
 
 The Audiobookshelf tile opens the listening room: the current book, your shelf, a

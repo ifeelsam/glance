@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "head"}}
+<title>Files, {{.Title}}</title>
+<link rel="stylesheet" href="{{asset "sheets.css"}}">
+<link rel="stylesheet" href="{{asset "files.css"}}">
+<script src="{{asset "devices.js"}}" defer></script>
+<script src="{{asset "files.js"}}" defer></script>
+</head>
+<body>
+{{template "sprite"}}
+<div class="wrap">
+<header class="top">
+  <div class="titled">{{template "mark"}}<h1>Files</h1></div>
+  <div class="links"><a class="btn" href="/"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>All apps</a></div>
+</header>
+<main id="files"><p class="note">Opening your folders.</p></main>
+</div>
+<dialog class="viewer" id="viewer" aria-label="Preview"></dialog>
+{{template "sheets"}}
+</body>
+</html>

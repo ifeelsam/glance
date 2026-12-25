@@ -9,7 +9,7 @@ Contents: [Checklist](#checklist) · [Files and places](#files-and-places) ·
 [Config rules](#config-rules) · [Docker proxies](#docker-proxies) ·
 [Controlling containers](#controlling-containers-pairing) ·
 [Updating containers](#updating-containers-from-the-page) ·
-[Widgets and keys](#widgets-and-keys) · [Temperatures](#temperatures) ·
+[Widgets and keys](#widgets-and-keys) · [Files](#files) · [Temperatures](#temperatures) ·
 [Setup notes under the tiles](#setup-notes-under-the-tiles) ·
 [Tunnel, Home and Away](#tunnel-home-and-away) ·
 [Troubleshooting](#troubleshooting) · [Odd processes](#odd-processes-on-the-server)
@@ -141,6 +141,7 @@ is made for one hostname and works there only.
 | Action | Needs |
 |---|---|
 | See containers, stats, setup notes, press "Don't show again" | being at home |
+| Browse and download files | a paired device (at home) |
 | Start, stop, restart, read logs (control center, or the 3-dots panel on the home page) | a paired device (at home) |
 | Update, approve or remove devices, remove passkeys | a passkey check (at most once every 10 minutes per device) |
 | Any action away from home | `"away": "passkey"` and a passkey check. With `"off"` (the default) you can only look |
@@ -210,6 +211,63 @@ Gotchas:
 - **Several copies of one app** (two Jellyfins): only the first gets the live tile.
 - **Developing on a Mac:** the Server widget reads Linux's `/proc`, so it answers
   with an error off Linux. Everything else works.
+
+## Files
+
+Add folders to the config, restart, and a **Files** tile appears:
+
+```json
+"files": ["/srv/media", "/srv/backups"]
+```
+
+Paths must be absolute. It is read only: browse, preview and download. A paired
+device is needed ([pairing](#controlling-containers-pairing)).
+
+**Glance can only read what its user can read.** It runs as `homelab-screen`, a
+system user with no login. If a folder shows "Glance is not allowed to read this",
+give that user access. Check first:
+
+```bash
+sudo -u homelab-screen ls /srv/media
+```
+
+If that fails, pick one:
+
+- **Add it to the folder's group** (simple when your media has one):
+  `sudo usermod -aG media homelab-screen && sudo systemctl restart homelab-screen`.
+  Use the group that owns the files (`ls -ld /srv/media`).
+- **Or grant it read access directly** with ACLs (needs the `acl` package):
+  `sudo setfacl -R -m u:homelab-screen:rX /srv/media` and, for files added later,
+  `sudo setfacl -R -d -m u:homelab-screen:rX /srv/media`.
+- **Every folder above it must be enterable** (the `x` permission), for example
+  `/srv` and `/srv/media`.
+
+**Folders under `/home`:** the service is started with `ProtectHome=yes`, which
+hides `/home` completely. To allow reading it, run `sudo systemctl edit
+homelab-screen` and add:
+
+```ini
+[Service]
+ProtectHome=read-only
+```
+
+then `sudo systemctl restart homelab-screen`. The service also needs to be able to
+enter your home folder (`chmod o+x /home/you`, or an ACL for `homelab-screen`).
+Prefer a media folder outside `/home` when you can.
+
+What it will and will not do:
+
+- **Symlinks** that stay inside a listed folder work. Ones that point outside are
+  hidden and refused, so a link cannot be used to reach other parts of the disk.
+- **Dot files** are hidden until you tick "Hidden files".
+- **Big pictures** (over 4 MB) show an icon instead of a thumbnail, so a folder of
+  photos does not load slowly. Open one to see it.
+- **Text previews stop at 256 KB**; download the file for the rest.
+- **Video plays only if the browser can decode it.** MP4 and WebM usually work; MKV
+  and some codecs do not, and offer a download instead.
+- **HTML files are shown as text** and never run.
+- **Away from home** it follows the same rules as container actions: set
+  `docker.away` to `"passkey"` and confirm with a passkey, or it is refused.
 
 ## Temperatures
 
@@ -281,6 +339,9 @@ workers. Containers on the host network publish no ports and are never listed.
 | A tile shows plain numbers or nothing | Key missing, wrong `url`, or the app is down | Check `url` as the server sees it; read `journalctl` for the widget error |
 | Jellyseerr desk empty | Wrong key or URL | The log names the failing call (`seerr ...`) |
 | No gauges | No readable sensors | [Temperatures](#temperatures) |
+| Files: "Glance is not allowed to read this" | The `homelab-screen` user lacks read access | [Files](#files): group or ACL, and `ProtectHome` for `/home` |
+| Files: a folder is empty but should not be | Wrong permissions on a parent folder, or it is a symlink out | `sudo -u homelab-screen ls` the folder |
+| Files tile missing | `files` is empty in the config | Add folders, restart |
 | "isn't on this page" for a helper | It publishes a port | Press **Don't show again** |
 | Background sheet has no "Immich photos" | `"background": true` is missing from the Immich widget | Add it and reload |
 | Immich background says "did not answer" | The key lacks `asset.read` or `album.read` | Add them to the key; the log shows the failing call |

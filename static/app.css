@@ -96,6 +96,11 @@ small { font-size: .875rem; }
   .logo:is(.radarr, .docker, .ollama, .github, .gitea) img { padding: 18%; border-radius: 50%; background: #f3f6f6; }
 }
 
+/* The Files tile is not an app, so it draws its own logo. */
+.app.files { --brand: var(--ochre); }
+.app.files .logo { display: grid; place-items: center; border-radius: 16px; background: var(--ochre); color: var(--on-ochre); }
+.app.files .logo .icon { width: 28px; height: 28px; }
+
 /* An app with something to say gets a bigger tile in its own colour. */
 .live { grid-column: span 2; }
 .live .open { padding: 20px 22px; }
