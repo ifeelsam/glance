@@ -35,7 +35,7 @@ type Box struct {
 	Project string  `json:"project"`
 	State   string  `json:"state"`
 	Status  string  `json:"status"`
-	CPU     float64 `json:"cpu"`
+	CPU     float64 `json:"cpu"` // percent of one core, or -1 until there are two samples
 	Memory  uint64  `json:"memory"`
 	Icon    string  `json:"icon"`
 	Initial string  `json:"initial"`
@@ -129,10 +129,11 @@ func jobBusy(name string) bool {
 // What the last update check found, by image reference.
 var checked = struct {
 	sync.Mutex
-	at     time.Time
-	result map[string]string
-	busy   bool
-}{result: map[string]string{}}
+	at      time.Time
+	result  map[string]string
+	busy    bool
+	updated map[string]time.Time // when Glance last updated an image itself
+}{updated: map[string]time.Time{}, result: map[string]string{}}
 
 var (
 	containerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -199,8 +200,55 @@ func dockerLook(cfg Config, name, image string) (look, string, string) {
 	return lookFor(Service{Name: title, Icon: "-"}), title, open
 }
 
+// sample is one CPU reading of a container, kept to compare the next one with.
+type sample struct {
+	total, system uint64
+	percent       float64
+}
+
+var samples = struct {
+	sync.Mutex
+	last map[string]sample // by container ID
+}{last: map[string]sample{}}
+
+// cpuSince turns Docker's running totals into percent of one core since the last
+// reading, or -1 when there is no recent one. Two readings under a second apart (two open tabs)
+// are too close to compare, so the second repeats the first's answer.
+func cpuSince(id string, total, system uint64, cores int) float64 {
+	samples.Lock()
+	defer samples.Unlock()
+	was, ok := samples.last[id]
+	n := uint64(max(1, cores))
+	switch {
+	case !ok || total < was.total || system < was.system, // new, or restarted
+		system-was.system > n*uint64(time.Minute): // nobody looked for a while, so it would be an old average
+		samples.last[id] = sample{total, system, -1}
+		return -1
+	case system-was.system < n*uint64(time.Second): // system time adds up over the cores
+		return was.percent
+	}
+	percent := float64(total-was.total) / float64(system-was.system) * float64(n) * 100
+	samples.last[id] = sample{total, system, percent}
+	return percent
+}
+
+// keepSamples forgets containers that are gone or stopped.
+func keepSamples(boxes []Box) {
+	running := map[string]bool{}
+	for _, b := range boxes {
+		running[b.ID] = b.State == "running"
+	}
+	samples.Lock()
+	defer samples.Unlock()
+	for id := range samples.last {
+		if !running[id] {
+			delete(samples.last, id)
+		}
+	}
+}
+
 // listBoxes asks Docker for every container and, for running ones, a CPU and
-// memory sample. Samples come in parallel, so this takes about a second.
+// memory sample. Samples come in parallel, eight at a time.
 func listBoxes(ctx context.Context, cfg Config) ([]Box, error) {
 	api := API{URL: cfg.Docker.Read}
 	var found []struct {
@@ -259,23 +307,18 @@ func listBoxes(ctx context.Context, cfg Config) ([]Box, error) {
 					System uint64 `json:"system_cpu_usage"`
 					Online int    `json:"online_cpus"`
 				} `json:"cpu_stats"`
-				Pre struct {
-					Usage struct {
-						Total uint64 `json:"total_usage"`
-					} `json:"cpu_usage"`
-					System uint64 `json:"system_cpu_usage"`
-				} `json:"precpu_stats"`
 				Memory struct {
 					Usage uint64            `json:"usage"`
 					Stats map[string]uint64 `json:"stats"`
 				} `json:"memory_stats"`
 			}
-			if api.get(ctx, "/containers/"+boxes[i].ID+"/stats?stream=false", "", "", &s) != nil {
+			boxes[i].CPU = -1
+			// one-shot: otherwise Docker holds each answer for a second or two to
+			// take a second sample. Glance keeps the last one itself.
+			if api.get(ctx, "/containers/"+boxes[i].ID+"/stats?stream=false&one-shot=true", "", "", &s) != nil {
 				return
 			}
-			if d, sys := float64(s.CPU.Usage.Total)-float64(s.Pre.Usage.Total), float64(s.CPU.System)-float64(s.Pre.System); d > 0 && sys > 0 {
-				boxes[i].CPU = d / sys * float64(max(1, s.CPU.Online)) * 100
-			}
+			boxes[i].CPU = cpuSince(boxes[i].ID, s.CPU.Usage.Total, s.CPU.System, s.CPU.Online)
 			used := s.Memory.Usage
 			if cache := s.Memory.Stats["inactive_file"]; cache < used {
 				used -= cache
@@ -284,6 +327,7 @@ func listBoxes(ctx context.Context, cfg Config) ([]Box, error) {
 		})
 	}
 	wg.Wait()
+	keepSamples(boxes)
 	sort.SliceStable(boxes, func(i, j int) bool {
 		a, b := boxes[i], boxes[j]
 		if (a.Project == "") != (b.Project == "") {
@@ -350,6 +394,7 @@ func checkUpdates(cfg Config) {
 	}
 	checked.busy = true
 	checked.Unlock()
+	began := time.Now()
 	defer func() {
 		checked.Lock()
 		checked.busy = false
@@ -392,6 +437,11 @@ func checkUpdates(cfg Config) {
 	}
 	wg.Wait()
 	checked.Lock()
+	for image, at := range checked.updated {
+		if at.After(began) { // updated while this was looking, so what it saw is old
+			result[image] = "current"
+		}
+	}
 	checked.result = result
 	checked.Unlock()
 }
@@ -823,6 +873,9 @@ func controlUpdate(w http.ResponseWriter, r *http.Request, cfg Config) {
 		if err != nil || changed {
 			logAction(name, "update", err)
 		}
+		if err == nil {
+			markCurrent(ctx, cfg, name)
+		}
 		switch {
 		case err != nil:
 			log.Printf("update %s: %v", name, err)
@@ -832,18 +885,24 @@ func controlUpdate(w http.ResponseWriter, r *http.Request, cfg Config) {
 		default:
 			setJob(name, Job{Phase: "Already up to date", Percent: 100, Done: true})
 		}
-		checked.Lock()
-		for k := range checked.result {
-			if err == nil && (k == name || strings.Contains(k, "/"+name) || checked.result[k] == "ready") {
-				delete(checked.result, k) // looked at again by the next check
-			}
-		}
-		checked.Unlock()
-		if err == nil {
-			go checkUpdates(cfg)
-		}
 	}()
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// markCurrent notes that a container's image was just updated. Asking the
+// registries about every image again would say no more, and they limit how often
+// they may be asked.
+func markCurrent(ctx context.Context, cfg Config, name string) {
+	var c struct{ Config struct{ Image string } }
+	if err := (API{URL: cfg.Docker.Read}).get(ctx, "/containers/"+name+"/json", "", "", &c); err != nil || c.Config.Image == "" {
+		return
+	}
+	checked.Lock()
+	defer checked.Unlock()
+	checked.updated[c.Config.Image] = time.Now()
+	if checked.result != nil {
+		checked.result[c.Config.Image] = "current"
+	}
 }
 
 // exists asks Docker whether a container by this name is there, and refuses

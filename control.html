@@ -8,7 +8,7 @@
 <script src="{{asset "devices.js"}}" defer></script>
 <script src="{{asset "control.js"}}" defer></script>
 </head>
-<body class="control" data-docker="{{.Docker}}" data-look="{{.Look}}" data-control="{{.Control}}">
+<body class="center" data-docker="{{.Docker}}" data-look="{{.Look}}" data-control="{{.Control}}">
 {{template "sprite"}}
 <div class="wrap">
 <header class="topbar">
@@ -17,43 +17,40 @@
   {{if .Docker}}<button type="button" class="btn device" id="device" hidden></button>{{end}}
 </header>
 
-<section class="vitals" aria-label="Server">
-  <div class="vital cpu"><span class="what">CPU</span><b id="v-cpu">–</b><svg class="spark" id="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><small id="v-cpu-note"></small></div>
-  <div class="vital"><span class="what">Memory</span><b id="v-mem">–</b><span class="bar"><i id="v-mem-bar"></i></span><small id="v-mem-note"></small></div>
-  <div class="vital"><span class="what">Disk</span><b id="v-disk">–</b><span class="bar"><i id="v-disk-bar"></i></span><small id="v-disk-note"></small></div>
-  <div class="vital"><span class="what">Server</span><b id="v-up">–</b><small id="v-net"></small></div>
+<section class="meters" aria-label="Server">
+  <div class="cell cpu" id="c-cpu"><span class="what">CPU</span><b id="v-cpu">–</b><svg class="spark" id="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></div>
+  <div class="cell" id="c-mem"><span class="what">Memory</span><b id="v-mem">–</b><span class="bar"><i id="v-mem-bar"></i></span></div>
+  <div class="cell" id="c-disk"><span class="what">Disk</span><b id="v-disk">–</b><span class="bar"><i id="v-disk-bar"></i></span></div>
+  <div class="temps" id="temps" role="group" aria-label="Temperatures"></div>
+  <div class="cell uptime" id="c-up"><span class="what">Up</span><b id="v-up">–</b><small id="v-net"></small></div>
 </section>
-
-<section class="temps" id="temps" aria-label="Temperatures" hidden></section>
 
 {{if not .Docker}}
 <section class="note-box"><h2>Containers will show up here</h2><p>Start the Docker proxies from <code>docker-proxy.yml</code> and set <code>docker.read</code> in your config file, then reload.</p></section>
 {{else if not .Look}}
 <section class="note-box"><h2>Containers are shown at home, or on a paired device</h2><p>Pair this device to see and control them from here. Pairing asks for a code from the server’s log, or approval from a device that’s already paired.</p><p><button type="button" class="btn solid" id="pair-here">Pair this device</button></p></section>
 {{else}}
-<div class="split">
-<section class="machines" id="machines">
-  <div class="updates" id="updates"></div>
-  <div class="fleet-top">
-    <div class="filters" role="group" aria-label="Show">
-      <button type="button" aria-pressed="true" data-show="all">All <span></span></button>
-      <button type="button" aria-pressed="false" data-show="running">Running <span></span></button>
-      <button type="button" aria-pressed="false" data-show="stopped">Stopped <span></span></button>
-      <button type="button" aria-pressed="false" data-show="ready">Updates <span></span></button>
-    </div>
-    <div class="filters sort" role="group" aria-label="Sort by">
-      <button type="button" aria-pressed="true" data-sort="stack">Stacks</button>
-      <button type="button" aria-pressed="false" data-sort="cpu">CPU</button>
-      <button type="button" aria-pressed="false" data-sort="memory">Memory</button>
-    </div>
+<div class="bench">
+  <div class="filters" role="group" aria-label="Show">
+    <button type="button" aria-pressed="true" data-show="all">All <span></span></button>
+    <button type="button" aria-pressed="false" data-show="running">Running <span></span></button>
+    <button type="button" aria-pressed="false" data-show="stopped">Stopped <span></span></button>
+    <button type="button" aria-pressed="false" data-show="ready" hidden>Updates <span></span></button>
   </div>
-  <div id="stacks"><p class="note loading">Asking Docker.</p></div>
-</section>
-<aside class="recent" aria-labelledby="recent-title">
-  <h2 id="recent-title">Recent</h2>
-  <ol id="recent"><li class="note">Nothing yet.</li></ol>
-</aside>
+  <div class="filters sort" role="group" aria-label="Sort by">
+    <button type="button" aria-pressed="true" data-sort="stack">Stacks</button>
+    <button type="button" aria-pressed="false" data-sort="cpu">CPU</button>
+    <button type="button" aria-pressed="false" data-sort="memory">Memory</button>
+  </div>
+  <input type="search" id="seek" placeholder="Find a container" aria-label="Find a container" autocomplete="off" spellcheck="false">
+  <div class="updates" id="updates"></div>
+  <details class="recent" id="recent-box">
+    <summary class="btn">Recent</summary>
+    <ol id="recent"><li class="note">Nothing yet.</li></ol>
+  </details>
 </div>
+<div class="how" id="how" hidden></div>
+<div class="stacks" id="stacks"><p class="note loading">Asking Docker.</p></div>
 {{end}}
 <p class="hide-stats"><button type="button" class="textual" id="stats-off"></button></p>
 </div>

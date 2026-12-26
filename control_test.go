@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -225,5 +226,64 @@ func TestDockerLook(t *testing.T) {
 		if !strings.Contains(l.Icon, "/"+c.icon+".") && !(c.icon == "" && l.Icon == "") || title != c.title {
 			t.Errorf("%s: %q %q", c.name, l.Icon, title)
 		}
+	}
+}
+
+func TestCPUSince(t *testing.T) {
+	const second = uint64(time.Second)
+	step := []struct {
+		name          string
+		total, system uint64
+		want          float64
+	}{
+		{"first reading", 0, 0, -1},
+		{"half a core of four, over 5 seconds", 5 * second / 2, 20 * second, 50},
+		{"too soon to tell", 5 * second / 2, 22 * second, 50},
+		{"two cores", 5*second/2 + 10*second, 40 * second, 200},
+		{"the page was closed for an hour", 14 * second, 40*second + 4*3600*second, -1},
+		{"restarted, so it counts from zero", second, 41*second + 4*3600*second, -1},
+	}
+	for _, s := range step {
+		if got := cpuSince("cpu-test", s.total, s.system, 4); got != s.want {
+			t.Errorf("%s: got %v, want %v", s.name, got, s.want)
+		}
+	}
+	keepSamples([]Box{{ID: "cpu-test", State: "exited"}})
+	if _, ok := samples.last["cpu-test"]; ok {
+		t.Error("a stopped container's sample is kept")
+	}
+}
+
+// An update that ends while a check is running must not be marked as waiting
+// again by what that check saw before it.
+func TestCheckKeepsWhatWasJustUpdated(t *testing.T) {
+	inspected := make(chan struct{})
+	carryOn := make(chan struct{})
+	docker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/containers/json":
+			io.WriteString(w, `[{"Id":"abc","Image":"me/app:latest"}]`)
+		case strings.HasPrefix(r.URL.Path, "/containers/"):
+			io.WriteString(w, `{"Image":"sha256:old","Config":{"Image":"me/app:latest"}}`)
+		case strings.HasPrefix(r.URL.Path, "/images/"):
+			io.WriteString(w, `{"Id":"sha256:old","RepoDigests":["me/app@sha256:1"]}`)
+		default: // the registry already has a newer one
+			close(inspected)
+			<-carryOn
+			io.WriteString(w, `{"Descriptor":{"digest":"sha256:2"}}`)
+		}
+	}))
+	defer docker.Close()
+	cfg := Config{Docker: Docker{Read: docker.URL}}
+	done := make(chan struct{})
+	go func() { checkUpdates(cfg); close(done) }()
+	<-inspected
+	markCurrent(t.Context(), cfg, "app")
+	close(carryOn)
+	<-done
+	checked.Lock()
+	defer checked.Unlock()
+	if got := checked.result["me/app:latest"]; got != "current" {
+		t.Errorf("after the update it is %q, want current", got)
 	}
 }

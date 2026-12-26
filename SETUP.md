@@ -305,14 +305,14 @@ What it will and will not do:
 
 ## Temperatures
 
-The control center draws a gauge for each temperature chip the kernel reports:
+The control center draws a bar for each temperature chip the kernel reports:
 CPU, NVMe drives, drives, GPU, board and so on. Each is filled up to the limit the
 chip itself reports and says Cool, Warm or Hot (Warm from 70% of the limit, Hot
 from 85%). Chips that give no limit use 95° for a CPU, 75° for NVMe, 55° for a
 drive, 90° for a GPU and 85° for anything else. The home Server tile shows the
 sensor closest to its own limit, so a hot drive is not hidden by a cool CPU.
 
-- **No gauges?** The server has no readable sensors, which is common on virtual
+- **No temperatures?** The server has no readable sensors, which is common on virtual
   machines and some single-board computers. Check with
   `ls /sys/class/hwmon/*/name` and `cat /sys/class/hwmon/hwmon*/temp*_input`.
   Without a sensor there is nothing to draw.
@@ -373,7 +373,7 @@ workers. Containers on the host network publish no ports and are never listed.
 | Update asks for a passkey | By design | Add one right after pairing, over HTTPS or localhost |
 | A tile shows plain numbers or nothing | Key missing, wrong `url`, or the app is down | Check `url` as the server sees it; read `journalctl` for the widget error |
 | Jellyseerr desk empty | Wrong key or URL | The log names the failing call (`seerr ...`) |
-| No gauges | No readable sensors | [Temperatures](#temperatures) |
+| No temperatures | No readable sensors | [Temperatures](#temperatures) |
 | Files: "Glance is not allowed to read this" | The `homelab-screen` user lacks read access | [Files](#files): group or ACL, and `ProtectHome` for `/home` |
 | Files: a folder is empty but should not be | Wrong permissions on a parent folder, or it is a symlink out | `sudo -u homelab-screen ls` the folder |
 | Files tile missing | `files` is empty in the config | Add folders, restart |
