@@ -2,3 +2,6 @@ config.json
 homelab-screen
 state.json*
 dist/
+
+# patches handed over for review are not part of the project
+*.patch
