@@ -78,6 +78,19 @@ lan_ip() {
 	printf '%s' "${ip:-SERVER-IP}"
 }
 
+# The tag that "latest" points at right now, or nothing if it cannot be found.
+latest_tag() {
+	url=""
+	if have curl; then
+		url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null)" || url=""
+	elif have wget; then
+		url="$(wget -q -S --spider "https://github.com/$REPO/releases/latest" 2>&1 | awk '/^ *[Ll]ocation: /{u=$2} END{print u}')" || url=""
+	fi
+	case "$url" in
+	*/releases/tag/v*) printf '%s' "${url##*/}" ;;
+	esac
+}
+
 install_it() {
 	version="latest"
 	start=1
@@ -99,9 +112,18 @@ install_it() {
 	*) die "unsupported CPU: $(uname -m). Builds exist for x86_64 and arm64." ;;
 	esac
 
+	# "latest" is looked up once and both files then come from that exact release.
+	# Asking for each file from "latest" can return two different releases for a
+	# few minutes after a new one is published, which fails the checksum.
 	if [ -n "$BASE_URL" ]; then base="$BASE_URL"
-	elif [ "$version" = "latest" ]; then base="https://github.com/$REPO/releases/latest/download"
-	else base="https://github.com/$REPO/releases/download/$version"
+	else
+		if [ "$version" = "latest" ]; then
+			tag="$(latest_tag)"
+			[ -n "$tag" ] && version="$tag"
+		fi
+		if [ "$version" = "latest" ]; then base="https://github.com/$REPO/releases/latest/download"
+		else base="https://github.com/$REPO/releases/download/$version"
+		fi
 	fi
 
 	tmp="$(mktemp -d)"
@@ -113,7 +135,7 @@ install_it() {
 	fetch "$base/checksums.txt" "$tmp/checksums.txt" || die "could not download the checksum list"
 	say "Verifying checksum"
 	grep " $file\$" "$tmp/checksums.txt" >"$tmp/check.txt" || die "$file is not in checksums.txt"
-	(cd "$tmp" && sha256_check check.txt) || die "checksum mismatch. The download is damaged, try again."
+	(cd "$tmp" && sha256_check check.txt) || die "checksum mismatch. The download is damaged, or GitHub is still switching to a new release. Try again in a few minutes, or install a specific version: sh -s -- --version vX.Y.Z"
 
 	mkdir "$tmp/pkg"
 	tar -xzf "$tmp/$file" -C "$tmp/pkg"

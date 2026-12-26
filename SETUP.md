@@ -360,6 +360,7 @@ workers. Containers on the host network publish no ports and are never listed.
 
 | You see | Cause | Fix |
 |---|---|---|
+| Installer: "checksum mismatch" | Right after a release GitHub can briefly serve files from two different releases, or the download was cut short | Try again in a few minutes. The installer from v0.9.1 looks up the release once so it cannot mix them. Or name the version: `... \| sudo sh -s -- --version vX.Y.Z` |
 | Service fails with `status=217/USER` | v0.1.1 used a service setting that clashed with its group | Upgrade to v0.1.2 or newer |
 | Memory widget error, "No stats, see the log" | The Docker read proxy is not running | Start the proxies and set `docker.read` |
 | An app is red but you know it runs | Wrong `local` port or address | Read the setup note, or `docker ps` for the real port |
