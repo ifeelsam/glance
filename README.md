@@ -128,7 +128,7 @@ If you would rather not run a script, or have no systemd: download
 | Unsplash background | One photo a day from a topic you choose, with the photographer credited | A free Access Key from unsplash.com/developers, as `widgets.unsplash.key` |
 | Jellyseerr (or Overseerr, Seerr) | Requests waiting, on the way, and in the library. Opens the request desk | An admin's API key: Settings, General |
 | Jellyseerr, `"titles": true` | Titles, posters and who asked, on the tile and the desk | Nothing more |
-| Server | CPU, memory, disks, network, a temperature bar per chip | Nothing. Linux only. Add mounts to `disks` |
+| Server | CPU, memory, disks, network, a temperature ring per chip | Nothing. Linux only. Add mounts to `disks` |
 | Memory per container | RAM of every running container | `docker.read` and the read proxy below |
 
 `photos`, `background` and `titles` are off by default, because anyone who can open the page sees
@@ -242,16 +242,21 @@ center. Only the home network can press the button. More in
 ## Control center
 
 The Server tile opens the control center. It is built to fit a whole server on one
-screen: CPU, memory, disk and a bar for each temperature sensor (filled up to the limit
-the chip reports, with the word Warm or Hot when it nears it) in one strip, then every
-container Docker runs, grouped by compose project, in as many columns as fit.
+screen: ten minutes of CPU (point at it to read any moment), what is using the memory,
+disk, network and a ring for each temperature sensor (full at the limit the chip
+reports, with the word warm or hot when it nears it). Below are all containers, grouped
+by compose project, in as many columns as fit.
 
-- A row shows the logo, CPU, memory and Stop or Start (stop asks twice). Point at it for
-  Restart and Logs, or press it for everything else: status, image, published ports,
-  a link to the app, a CPU graph.
-- A row says more only when something is unusual, such as "Unhealthy" or "Up 2m".
-- Restart or stop a whole stack from its heading, or press the heading to fold it.
-- `/` finds a container. Sorting by CPU or memory holds still while you point at the list.
+- Each row has a switch that starts or stops the container (stopping asks "Stop?"
+  first), its CPU and its memory. Point at a row for Restart and Logs.
+- Press a row for its card: live CPU and memory, the end of its log, the image,
+  published ports and a link to the app. The arrow keys walk from one to the next.
+- A row says more only when something is unusual, such as "Unhealthy" or "Up 2m", and
+  shows a small graph only while it is busy.
+- Ctrl K, or ⌘K, or `/` finds or runs anything: "restart jellyfin", "logs sonarr",
+  "stop everything in immich".
+- Switch off or restart a whole stack from its heading, or press the heading to fold it.
+- Sorted by CPU or memory, the list holds still while you point at it.
 - **Recent** lists what was done here and which apps went down or came back.
 
 At home anyone can see the list; changing anything needs

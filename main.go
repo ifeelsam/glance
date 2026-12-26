@@ -399,6 +399,7 @@ func main() {
 	player := newPlayer()
 	monitor := newMonitor(*statePath)
 	go monitor.run(*configPath, *every)
+	go watchCPU(context.Background())
 	home := &atomic.Pointer[[]netip.Addr]{}
 	go watchHome(home)
 

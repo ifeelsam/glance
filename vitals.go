@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +23,7 @@ type Disk struct {
 
 type Vitals struct {
 	CPU       float64   `json:"cpu"`
+	History   []float64 `json:"history"` // CPU over the last few minutes, oldest first, see cpuLog
 	Cores     []float64 `json:"cores"`
 	MemUsed   uint64    `json:"memUsed"`
 	MemTotal  uint64    `json:"memTotal"`
@@ -37,6 +39,63 @@ type Vitals struct {
 }
 
 type ticks struct{ total, idle uint64 }
+
+const (
+	logEvery = 5 * time.Second
+	logKeep  = 120 // ten minutes
+)
+
+// cpuLog remembers how busy the server was, so its graph is full as soon as the
+// page opens. It reads one small file every few seconds.
+var cpuLog = struct {
+	sync.Mutex
+	last   ticks
+	values []float64
+}{}
+
+// noteCPU adds one reading of /proc/stat to the log.
+func noteCPU(stat string) error {
+	t, err := parseCPU(stat)
+	if err != nil {
+		return err
+	}
+	cpuLog.Lock()
+	defer cpuLog.Unlock()
+	if cpuLog.last.total > 0 {
+		cpuLog.values = append(cpuLog.values, math.Round(busy(cpuLog.last, t[0])*10)/10)
+		if n := len(cpuLog.values); n > logKeep {
+			cpuLog.values = slices.Clone(cpuLog.values[n-logKeep:])
+		}
+	}
+	cpuLog.last = t[0]
+	return nil
+}
+
+func recentCPU() []float64 {
+	cpuLog.Lock()
+	defer cpuLog.Unlock()
+	return append([]float64{}, cpuLog.values...)
+}
+
+// watchCPU keeps the log until ctx ends, or at once where there is no /proc.
+func watchCPU(ctx context.Context) {
+	tick := time.NewTicker(logEvery)
+	defer tick.Stop()
+	for {
+		b, err := os.ReadFile("/proc/stat")
+		if err == nil {
+			err = noteCPU(string(b))
+		}
+		if err != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
 
 // parseCPU returns ticks for all CPUs together, then for each core.
 func parseCPU(stat string) ([]ticks, error) {
@@ -250,7 +309,7 @@ func vitals(disks []string) func(context.Context) (any, error) {
 			return nil, err
 		}
 		v := Vitals{
-			CPU: busy(a[0], b[0]), Cores: []float64{}, Disks: []Disk{},
+			CPU: busy(a[0], b[0]), History: recentCPU(), Cores: []float64{}, Disks: []Disk{},
 			MemTotal: mem["MemTotal"], MemUsed: mem["MemTotal"] - mem["MemAvailable"],
 			SwapTotal: mem["SwapTotal"], SwapUsed: mem["SwapTotal"] - mem["SwapFree"],
 			Temp: hottest(), Temps: sensors("/sys/class/hwmon"),

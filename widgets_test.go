@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -123,4 +125,23 @@ func TestSensors(t *testing.T) {
 	if len(sensors(filepath.Join(root, "nowhere"))) != 0 {
 		t.Error("no chips means no sensors")
 	}
+}
+
+func TestCPULog(t *testing.T) {
+	cpuLog.last, cpuLog.values = ticks{}, nil
+	for _, stat := range []string{"cpu 0 0 0 100 0 0 0 0", "cpu 25 0 0 175 0 0 0 0", "cpu 75 0 0 225 0 0 0 0"} {
+		if err := noteCPU(stat); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := recentCPU(); !slices.Equal(got, []float64{25, 50}) {
+		t.Errorf("got %v, want [25 50]", got)
+	}
+	for i := range 2 * logKeep {
+		noteCPU(fmt.Sprintf("cpu %d 0 0 %d 0 0 0 0", 100+i, 300+i))
+	}
+	if n := len(recentCPU()); n != logKeep {
+		t.Errorf("kept %d readings, want %d", n, logKeep)
+	}
+	cpuLog.last, cpuLog.values = ticks{}, nil
 }

@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{asset "sheets.css"}}">
 <link rel="stylesheet" href="{{asset "control.css"}}">
 <script src="{{asset "devices.js"}}" defer></script>
+<script src="{{asset "palette.js"}}" defer></script>
 <script src="{{asset "control.js"}}" defer></script>
 </head>
 <body class="center" data-docker="{{.Docker}}" data-look="{{.Look}}" data-control="{{.Control}}">
@@ -14,15 +15,30 @@
 <header class="topbar">
   {{template "mark"}}
   <h1>Control center</h1>
+  {{if and .Docker .Look}}<button type="button" class="ask" id="ask" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Find or run anything</span><kbd id="ask-key"></kbd></button>
+  <details class="recent" id="recent-box">
+    <summary class="btn" title="What happened lately"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>Recent</span></summary>
+    <ol id="recent"><li class="note">Nothing yet.</li></ol>
+  </details>{{end}}
   {{if .Docker}}<button type="button" class="btn device" id="device" hidden></button>{{end}}
 </header>
 
-<section class="meters" aria-label="Server">
-  <div class="cell cpu" id="c-cpu"><span class="what">CPU</span><b id="v-cpu">–</b><svg class="spark" id="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></div>
-  <div class="cell" id="c-mem"><span class="what">Memory</span><b id="v-mem">–</b><span class="bar"><i id="v-mem-bar"></i></span></div>
-  <div class="cell" id="c-disk"><span class="what">Disk</span><b id="v-disk">–</b><span class="bar"><i id="v-disk-bar"></i></span></div>
-  <div class="temps" id="temps" role="group" aria-label="Temperatures"></div>
-  <div class="cell uptime" id="c-up"><span class="what">Up</span><b id="v-up">–</b><small id="v-net"></small></div>
+<section class="server-now" aria-label="Server">
+  <div class="pane cpu" id="c-cpu">
+    <header><span class="what">CPU</span><b id="v-cpu">–</b><small id="v-cpu-note"></small></header>
+    <svg class="spark" id="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/><line class="hair" y1="0" y2="40"/></svg>
+  </div>
+  <div class="pane memory" id="c-mem">
+    <header><span class="what">Memory</span><b id="v-mem">–</b><small id="v-mem-note"></small></header>
+    <div class="shares" id="shares" role="group" aria-label="What is using the memory"></div>
+    <span class="bar"><i id="v-mem-bar"></i></span>
+  </div>
+  <dl class="pane facts" id="facts">
+    <div id="c-disk"><dt>Disk</dt><dd><i class="ring" id="v-disk-ring"></i><span id="v-disk">–</span></dd></div>
+    <div><dt>Up</dt><dd id="v-up">–</dd></div>
+    <div><dt>In</dt><dd id="v-rx">–</dd></div>
+    <div><dt>Out</dt><dd id="v-tx">–</dd></div>
+  </dl>
 </section>
 
 {{if not .Docker}}
@@ -33,8 +49,8 @@
 <div class="bench">
   <div class="filters" role="group" aria-label="Show">
     <button type="button" aria-pressed="true" data-show="all">All <span></span></button>
-    <button type="button" aria-pressed="false" data-show="running">Running <span></span></button>
-    <button type="button" aria-pressed="false" data-show="stopped">Stopped <span></span></button>
+    <button type="button" aria-pressed="false" data-show="running">On <span></span></button>
+    <button type="button" aria-pressed="false" data-show="stopped">Off <span></span></button>
     <button type="button" aria-pressed="false" data-show="ready" hidden>Updates <span></span></button>
   </div>
   <div class="filters sort" role="group" aria-label="Sort by">
@@ -42,12 +58,7 @@
     <button type="button" aria-pressed="false" data-sort="cpu">CPU</button>
     <button type="button" aria-pressed="false" data-sort="memory">Memory</button>
   </div>
-  <input type="search" id="seek" placeholder="Find a container" aria-label="Find a container" autocomplete="off" spellcheck="false">
   <div class="updates" id="updates"></div>
-  <details class="recent" id="recent-box">
-    <summary class="btn">Recent</summary>
-    <ol id="recent"><li class="note">Nothing yet.</li></ol>
-  </details>
 </div>
 <div class="how" id="how" hidden></div>
 <div class="stacks" id="stacks"><p class="note loading">Asking Docker.</p></div>
@@ -57,8 +68,11 @@
 
 {{template "sheets"}}
 
+<div class="scrim" id="scrim" hidden></div>
+<aside class="card" id="card" aria-label="Container" hidden></aside>
+
 <dialog class="sheet logs" id="logs" aria-labelledby="logs-title">
-  <header><div><h2 id="logs-title"></h2><p class="note" id="logs-note">The last 200 lines, refreshed every few seconds.</p></div><button type="button" class="close" id="logs-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <header><div><h2 id="logs-title"></h2><p class="note" id="logs-note">The last 200 lines, as they come.</p></div><input type="search" id="logs-find" placeholder="Only lines with" aria-label="Only show lines with" autocomplete="off" spellcheck="false"><button type="button" class="close" id="logs-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
   <pre id="logs-text" tabindex="0"></pre>
 </dialog>
 </body>

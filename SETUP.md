@@ -305,7 +305,7 @@ What it will and will not do:
 
 ## Temperatures
 
-The control center draws a bar for each temperature chip the kernel reports:
+The control center draws a ring for each temperature chip the kernel reports:
 CPU, NVMe drives, drives, GPU, board and so on. Each is filled up to the limit the
 chip itself reports and says Cool, Warm or Hot (Warm from 70% of the limit, Hot
 from 85%). Chips that give no limit use 95° for a CPU, 75° for NVMe, 55° for a
