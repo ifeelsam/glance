@@ -93,7 +93,8 @@ If you would rather not run a script, or have no systemd: download
 - **Server** shows how many containers run, updates waiting, and CPU, memory, disk
   and the hottest temperature. It opens the control center, where you can also hide
   the stats.
-- **Background:** the picture button next to Home and Away. Pick a solid colour, a
+- **Background:** the picture button next to Home and Away. What you pick shows on
+  every page, not just this one. Pick a solid colour, a
   gradient, pictures you upload, or your Immich photos, then dim or blur it so the
   text stays readable. The choice is kept per browser. Uploaded pictures stay in
   that browser and are never sent to the server; big ones are shrunk first, and with

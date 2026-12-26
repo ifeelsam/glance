@@ -7,7 +7,9 @@
 <link rel="manifest" href="{{asset "manifest.webmanifest"}}" crossorigin="use-credentials">
 <link rel="preload" href="/static/fonts/familjen.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "app.css"}}">
-<script src="{{asset "app.js"}}" defer></script>{{end}}
+<link rel="stylesheet" href="{{asset "background.css"}}">
+<script src="{{asset "app.js"}}" defer></script>
+<script src="{{asset "bg.js"}}" defer blocking="render"></script>{{end}}
 
 {{define "sprite"}}<svg xmlns="http://www.w3.org/2000/svg" hidden>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>

@@ -1,12 +1,19 @@
-// The home page background: a colour, a gradient, pictures you upload (kept in
-// this browser only), your Immich photos (fetched by the server) or an Unsplash photo. Chosen in the
-// Background sheet, remembered per browser. Dim and blur keep text readable.
+// The background of every page: a colour, a gradient, pictures you upload (kept in
+// this browser only), your Immich photos (fetched by the server) or an Unsplash
+// photo. It is chosen in the Background sheet on the home page, remembered per
+// browser, and drawn here on whichever page is open. Dim and blur keep text readable.
 (() => {
   const { el, store, icon } = Home;
   const $ = id => document.getElementById(id);
-  const backdrop = $('backdrop'), sheet = $('bg');
-  if (!backdrop || !sheet) return;
-  const hasImmich = document.body.dataset.backdrop === 'true', hasUnsplash = document.body.dataset.unsplash === 'true';
+  // Every page has the layer; only the home page has the sheet to change it.
+  let backdrop = $('backdrop');
+  if (!backdrop) {
+    backdrop = el('div', { id: 'backdrop', 'aria-hidden': 'true', hidden: '' });
+    document.body.prepend(backdrop);
+  }
+  const sheet = $('bg');
+  // Where there is no sheet nothing is offered, so the server is simply asked.
+  const hasImmich = !sheet || document.body.dataset.backdrop === 'true', hasUnsplash = !sheet || document.body.dataset.unsplash === 'true';
 
   const FALLBACK = { source: 'default', colour: '#2b5560', from: '#1e3c72', to: '#2a5298', angle: 135, dim: 40, blur: 0, album: '', shift: 0, topic: 'nature' };
   const read = () => { try { return { ...FALLBACK, ...JSON.parse(store.get('bg')) }; } catch { return { ...FALLBACK }; } };
@@ -60,8 +67,10 @@
     };
     if (image) {
       next.style.backgroundImage = `url("${image}")`;
-      const probe = new Image();
-      probe.onload = () => ready(false);
+      const probe = new Image(), began = performance.now();
+      // A picture that was already cached shows at once, so moving between pages
+      // does not make the background flash in each time.
+      probe.onload = () => ready(!old && performance.now() - began < 250);
       probe.onerror = () => { layer = old; problem('That picture would not load.'); };
       probe.src = image;
     } else { next.style.background = fill; ready(first || !old); }
@@ -129,7 +138,8 @@
     } catch (error) { clear(); on(false); problem(error.message); }
   }
 
-  // ---------- The sheet ----------
+  // ---------- The sheet (home page only) ----------
+  function buildSheet() {
   const GRADIENTS = [['Dusk', '#2b1055', '#7597de'], ['Aurora', '#0f2027', '#2c7a7b'], ['Ember', '#42275a', '#d4524a'], ['Forest', '#0f2d1f', '#5b8c5a'], ['Sand', '#c9b38f', '#f1e4c8'], ['Ink', '#0a0f1a', '#2a3550']];
   const SWATCHES = ['#17323a', '#2b5560', '#1d1b2e', '#3a2a1f', '#12261e', '#2a2f3a', '#cfdfde', '#efe6d8'];
   const status = el('p', { class: 'problem', role: 'alert' });
@@ -262,6 +272,8 @@
     drawAlbums();
     sheet.showModal();
   });
+  }
 
+  if (sheet) buildSheet();
   apply();
 })();

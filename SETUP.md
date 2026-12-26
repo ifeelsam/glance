@@ -65,7 +65,8 @@ How it behaves:
   each photo shown is counted with Unsplash as a download, also required.
 - **If Unsplash says no later in the day,** today's photo stays rather than showing an
   error.
-- **Your choice is per browser,** like the other backgrounds.
+- **Your choice is per browser,** like the other backgrounds, and it shows on every
+  page (control center, files, requests and so on). You change it from the home page.
 
 ## Files and places
 
