@@ -22,7 +22,13 @@ var unsplashAPI = cmp.Or(os.Getenv("HOMELAB_SCREEN_UNSPLASH"), "https://api.unsp
 // Unsplash is the widget's config. Create a key at unsplash.com/developers.
 type Unsplash struct {
 	Key string `json:"key"`
+	// Credit shows the photographer's name in the corner. It is on unless set to
+	// false. Unsplash's API rules ask for it, so turning it off is a choice made
+	// for one's own server.
+	Credit *bool `json:"credit"`
 }
+
+func (u Unsplash) credit() bool { return u.Credit == nil || *u.Credit }
 
 type UnsplashPhoto struct {
 	ID     string `json:"id"`
@@ -32,6 +38,7 @@ type UnsplashPhoto struct {
 	Link   string `json:"link"`  // the photographer
 	Photo  string `json:"photo"` // the picture's page
 	Home   string `json:"home"`
+	Credit bool   `json:"credit"` // whether the page shows the name above
 }
 
 var unsplashCache struct {
@@ -138,6 +145,7 @@ func unsplashHandler(configPath string) http.HandlerFunc {
 			problem(w, http.StatusBadGateway, "Unsplash did not answer. Check the key, and that it has not used its 50 requests this hour.")
 			return
 		}
+		p.Credit = cfg.Widgets.Unsplash.credit() // read each time, so it follows the config
 		jsonOut(w, http.StatusOK, p)
 	}
 }

@@ -133,7 +133,7 @@
         if (mine !== runs) return;
         on(true);
         show(null, p.url);
-        giveCredit(p);
+        giveCredit(p.credit === false ? null : p);
       } else { clear(); on(false); }
     } catch (error) { clear(); on(false); problem(error.message); }
   }

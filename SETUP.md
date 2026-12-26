@@ -62,7 +62,10 @@ How it behaves:
   rules require it. That means Unsplash can see that your browser asked for it.
   Photos you upload and Immich photos do not do this.
 - **The photographer is credited** in the corner, linked, as Unsplash requires, and
-  each photo shown is counted with Unsplash as a download, also required.
+  each photo shown is counted with Unsplash as a download, also required. To hide the
+  credit on your own server, add `"credit": false` next to the key. Unsplash's API
+  guidelines ask for the credit, so this is your choice to make; they can limit or
+  revoke a key that does not follow them, which matters most if you share your server.
 - **If Unsplash says no later in the day,** today's photo stays rather than showing an
   error.
 - **Your choice is per browser,** like the other backgrounds, and it shows on every

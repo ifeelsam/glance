@@ -117,6 +117,19 @@ func TestUnsplash(t *testing.T) {
 	if code, body := get("/bg/unsplash?query=keep&new=1"); code != 200 || body == "" {
 		t.Error("keep today's photo when Unsplash says no:", code, body)
 	}
+	// The credit is on by default and off only when the config says so.
+	for body, want := range map[string]string{
+		`{"title":"t","widgets":{"unsplash":{"key":"secret-key"}}}`:                `"credit":true`,
+		`{"title":"t","widgets":{"unsplash":{"key":"secret-key","credit":true}}}`:  `"credit":true`,
+		`{"title":"t","widgets":{"unsplash":{"key":"secret-key","credit":false}}}`: `"credit":false`,
+	} {
+		if err := os.WriteFile(config, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, got := get("/bg/unsplash?query=keep"); !strings.Contains(got, want) {
+			t.Errorf("%s: wanted %s in %s", body, want, got)
+		}
+	}
 	for in, want := range map[string]string{"https://unsplash.com/@a": "https://unsplash.com/@a?u=1", "https://unsplash.com/p?x=2": "https://unsplash.com/p?x=2&u=1", "https://evil.example/x": "https://unsplash.com/?u=1", "": "https://unsplash.com/?u=1"} {
 		if got := withUTM(in, "u=1"); got != want {
 			t.Errorf("withUTM(%q) = %q, want %q", in, got, want)
