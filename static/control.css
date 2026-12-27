@@ -1,11 +1,12 @@
 /* The control center. Tokens come from app.css, a step quieter here: this page is
    a tool with a lot on it, so surfaces recede and the logos and numbers carry it. */
 .center {
-  --bg: light-dark(#e3ecea, #10242a);
-  --tile: light-dark(#f7fbfa, #173037);
-  --tile-up: light-dark(#fff, #1f3d45);
-  --field: light-dark(#d3dfdd, #0a191d);
-  --track: light-dark(#cddbd9, #2c4b53);
+  /* --c-* come from theme.js when a palette is chosen; these are the originals. */
+  --bg: var(--c-bg, light-dark(#e3ecea, #10242a));
+  --tile: var(--c-tile, light-dark(#f7fbfa, #173037));
+  --tile-up: var(--c-tile-up, light-dark(#fff, #1f3d45));
+  --field: var(--c-field, light-dark(#d3dfdd, #0a191d));
+  --track: var(--c-track, light-dark(#cddbd9, #2c4b53));
   --line: light-dark(rgb(15 42 49 / .1), rgb(255 255 255 / .07));
   --good: light-dark(#2f9b6c, #5fd49a);
   --row: 34px;

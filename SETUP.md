@@ -9,7 +9,7 @@ Contents: [Checklist](#checklist) · [Files and places](#files-and-places) ·
 [Config rules](#config-rules) · [Docker proxies](#docker-proxies) ·
 [Controlling containers](#controlling-containers-pairing) ·
 [Updating containers](#updating-containers-from-the-page) ·
-[Widgets and keys](#widgets-and-keys) · [Unsplash](#unsplash-backgrounds) · [Files](#files) · [Temperatures](#temperatures) ·
+[Widgets and keys](#widgets-and-keys) · [Colours](#colours-and-glass) · [Unsplash](#unsplash-backgrounds) · [Files](#files) · [Temperatures](#temperatures) ·
 [Setup notes under the tiles](#setup-notes-under-the-tiles) ·
 [Tunnel, Home and Away](#tunnel-home-and-away) ·
 [Troubleshooting](#troubleshooting) · [Odd processes](#odd-processes-on-the-server)
@@ -33,6 +33,33 @@ In order. Each step says what you should see.
 6. **Add widget keys** for the apps you want live tiles for
    ([Widgets and keys](#widgets-and-keys)).
 7. **Optional:** `docker.update` for updating containers, `notify` for phone alerts.
+
+## Colours and glass
+
+In the Background sheet, under **Colours**:
+
+- **Match** (the default) makes the greys, tiles and text from the hue of your
+  background: a picture's average colour, a gradient's first colour, or a solid colour.
+  With no background chosen it stays **Teal**, the original look.
+- **Palettes and "Yours"** fix the hue instead: Teal, Ocean, Violet, Rose, Amber,
+  Forest, Graphite, or any colour you pick.
+- **System / Light / Dark** overrides the system setting for this browser.
+- **Frosted glass** turns tiles and panels see-through with a blur. It is on whenever a
+  background is set, and does nothing over the plain default look.
+
+Things to know:
+
+- **It is per browser,** like the background, and shows on every page, before the page
+  is drawn, so there is no flash of the old colours.
+- **Readability is kept.** The colours are built so the text meets a 7 to 1 contrast
+  (and secondary text 4.5 to 1) for any hue, light or dark. Very bright photos are
+  dimmed by the **Dim** slider so text on glass stays clear.
+- **Apps that are down stay orange-red and live tiles keep their own colours.** Only the
+  page's own greys follow the palette, so a warning is never lost in the theme.
+- **Forcing Light or Dark** does not change a few small things that follow the system
+  setting directly, such as the white circle behind dark logos.
+- **Unsplash photos** use the colour Unsplash gives for the photo, since a picture
+  from another site cannot be read by the page.
 
 ## Unsplash backgrounds
 

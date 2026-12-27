@@ -15,7 +15,7 @@
   // Where there is no sheet nothing is offered, so the server is simply asked.
   const hasImmich = !sheet || document.body.dataset.backdrop === 'true', hasUnsplash = !sheet || document.body.dataset.unsplash === 'true';
 
-  const FALLBACK = { source: 'default', colour: '#2b5560', from: '#1e3c72', to: '#2a5298', angle: 135, dim: 40, blur: 0, album: '', shift: 0, topic: 'nature' };
+  const FALLBACK = { source: 'default', colour: '#2b5560', from: '#1e3c72', to: '#2a5298', angle: 135, dim: 40, blur: 0, album: '', shift: 0, topic: 'nature', palette: 'auto', custom: '#4a7fb5', glass: true, scheme: 'system' };
   const read = () => { try { return { ...FALLBACK, ...JSON.parse(store.get('bg')) }; } catch { return { ...FALLBACK }; } };
   let cfg = read();
   const save = () => store.set('bg', JSON.stringify(cfg));
@@ -56,7 +56,7 @@
   let layer = null, runs = 0, blobs = [], problem = () => {};
   const clear = () => { layer?.remove(); layer = null; for (const u of blobs) URL.revokeObjectURL(u); blobs = []; };
 
-  function show(fill, image, first) {
+  function show(fill, image, first, hint) {
     const next = el('div', { class: 'layer' }), old = layer;
     layer = next;
     const ready = instant => {
@@ -70,11 +70,24 @@
       const probe = new Image(), began = performance.now();
       // A picture that was already cached shows at once, so moving between pages
       // does not make the background flash in each time.
-      probe.onload = () => ready(!old && performance.now() - began < 250);
+      probe.onload = () => {
+        ready(!old && performance.now() - began < 250);
+        Home.theme.refresh(hint || (/^(blob:|\/)/.test(image) ? sample(probe) : null), cfg.source);
+      };
       probe.onerror = () => { layer = old; problem('That picture would not load.'); };
       probe.src = image;
     } else { next.style.background = fill; ready(first || !old); }
   }
+
+  // The hue of a picture that is on this site (an upload or an Immich photo) says what
+  // the page's colours should be. Unsplash's own colour is used for its pictures.
+  const sample = img => {
+    try {
+      const canvas = el('canvas', { width: 24, height: 24 }), pen = canvas.getContext('2d', { willReadFrequently: true });
+      pen.drawImage(img, 0, 0, 24, 24);
+      return Home.theme.fromPixels(pen.getImageData(0, 0, 24, 24).data);
+    } catch { return null; }
+  };
 
   const listOf = async () => {
     const key = `bg-list:${cfg.album || 'favourites'}`;
@@ -106,6 +119,7 @@
     backdrop.style.setProperty('--dim', photo() ? cfg.dim : 0);
     backdrop.style.setProperty('--blur', photo() ? cfg.blur : 0);
     problem('');
+    Home.theme.refresh(); // colours that follow a colour or a gradient change at once
     if (cfg.source !== 'unsplash') giveCredit(null);
     const on = yes => { backdrop.hidden = !yes; document.body.classList.toggle('has-bg', yes); };
     try {
@@ -132,7 +146,7 @@
         askAnother = false;
         if (mine !== runs) return;
         on(true);
-        show(null, p.url);
+        show(null, p.url, false, p.colour ? Home.theme.fromColour(p.colour) : null);
         giveCredit(p.credit === false ? null : p);
       } else { clear(); on(false); }
     } catch (error) { clear(); on(false); problem(error.message); }
@@ -240,8 +254,34 @@
     unsplash: el('div', { class: 'panel-b' }, el('label', { class: 'field' }, el('span', {}, 'Topic'), topic, topics), fresh, el('p', { class: 'note' }, 'One photo a day from unsplash.com, credited in the corner. Your browser loads it from Unsplash, which can see that you did.')),
   };
   const looks = el('div', { class: 'panel-b' }, dim.node, blur.node);
+
+  // Colours: follow the background, pick a palette, or choose one. Light or dark. Glass.
+  const retheme = () => { save(); Home.theme.refresh(); draw(); };
+  const names = Home.theme.NAMES;
+  const palettes = el('div', { class: 'swatches-p', role: 'group', 'aria-label': 'Colours' }, ...Object.keys(names).filter(k => k !== 'custom').map(k => {
+    const b = el('button', { type: 'button', class: 'swatch-p', 'data-p': k, title: names[k] }, el('i', { 'aria-hidden': 'true' }), el('span', {}, k === 'auto' ? 'Match' : names[k]));
+    b.firstChild.style.background = k === 'auto' ? 'conic-gradient(#e6b877, #9fd9bd, #93b9ff, #bda9f8, #e6b877)' : k === 'teal' ? '#17323a' : Home.theme.swatch(k);
+    b.addEventListener('click', () => { cfg.palette = k; retheme(); });
+    return b;
+  }));
+  const mine = el('button', { type: 'button', class: 'swatch-p', 'data-p': 'custom', title: names.custom }, el('i', { 'aria-hidden': 'true' }), el('span', {}, 'Yours'));
+  const picker = el('input', { type: 'color', 'aria-label': 'Your colour' });
+  mine.addEventListener('click', () => { cfg.palette = 'custom'; retheme(); });
+  picker.addEventListener('input', () => { cfg.palette = 'custom'; cfg.custom = picker.value; save(); Home.theme.refresh(); draw(); });
+  palettes.append(mine);
+  const scheme = el('div', { class: 'seg', role: 'group', 'aria-label': 'Light or dark' }, ...[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => {
+    const b = el('button', { type: 'button', 'data-s': v }, t);
+    b.addEventListener('click', () => { cfg.scheme = v; retheme(); });
+    return b;
+  }));
+  const glass = el('input', { type: 'checkbox', role: 'switch' });
+  glass.addEventListener('change', () => { cfg.glass = glass.checked; retheme(); });
+  const colours = el('div', { class: 'panel-b colours' },
+    el('p', { class: 'field-label' }, 'Colours'), palettes, el('label', { class: 'inline custom', hidden: '' }, picker, el('span', {}, 'Pick any colour')),
+    scheme,
+    el('label', { class: 'inline switch' }, glass, el('span', {}, 'Frosted glass tiles, with a picture or colour behind')));
   const reset = el('button', { type: 'button', class: 'textual' }, 'Reset');
-  reset.addEventListener('click', () => { cfg = { ...FALLBACK }; save(); draw(); apply(); });
+  reset.addEventListener('click', () => { cfg = { ...FALLBACK }; save(); Home.theme.refresh(); draw(); apply(); });
   const close = el('button', { type: 'button', class: 'btn solid' }, 'Done');
   close.addEventListener('click', () => sheet.close());
 
@@ -249,7 +289,7 @@
   closeX.addEventListener('click', () => sheet.close());
   sheet.append(el('div', { class: 'step' },
     el('header', {}, el('h2', { id: 'bg-title' }, 'Background'), closeX),
-    source, ...Object.values(panels), looks, status,
+    source, ...Object.values(panels), looks, colours, status,
     el('div', { class: 'row' }, reset, close)));
 
   function draw() {
@@ -258,6 +298,14 @@
     solid.sync(); from.sync(); to.sync(); angle.value = cfg.angle; dim.sync(); blur.sync(); drawPresets();
     for (const [name, node] of Object.entries(panels)) node.hidden = name !== cfg.source;
     looks.hidden = !photo();
+    for (const b of palettes.children) b.setAttribute('aria-pressed', String(b.dataset.p === cfg.palette));
+    picker.value = cfg.custom;
+    colours.querySelector('.custom').hidden = cfg.palette !== 'custom';
+    mine.firstChild.style.background = cfg.custom;
+    for (const b of scheme.children) b.setAttribute('aria-pressed', String(b.dataset.s === cfg.scheme));
+    glass.checked = cfg.glass !== false;
+    glass.disabled = cfg.source === 'default';
+    glass.closest('label').title = cfg.source === 'default' ? 'Choose a colour, gradient or picture first' : '';
   }
   source.addEventListener('change', () => {
     cfg.source = source.value;

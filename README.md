@@ -101,6 +101,13 @@ If you would rather not run a script, or have no systemd: download
   several one shows each day. Immich photos are fetched by the server and need
   `"background": true` on the Immich widget (below). An Unsplash photo needs a free
   key in `widgets.unsplash.key`; see [SETUP.md](SETUP.md#unsplash-backgrounds).
+- **Colours:** the page's colours are made from one hue. With **Match**, which is the
+  default, they follow the background you pick: a warm photo gives warm greys, a blue
+  one cool. Or choose a palette (Teal is the original look, plus Ocean, Violet, Rose,
+  Amber, Forest, Graphite) or any colour of your own. **Light or dark** can follow the
+  system or be forced. **Frosted glass** makes tiles and panels see-through and blurred
+  over a picture. Text keeps at least a 7 to 1 contrast whatever you choose, and
+  the choice shows on every page.
 - Light or dark follows your system.
 - **Motion** only happens when something does: an app that dies turns red from
   its logo, a restart runs a ring round its tile, and opening an app grows its
