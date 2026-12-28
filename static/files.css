@@ -5,12 +5,14 @@
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chip { min-height: 40px; padding: 0 1rem; border-radius: 20px; background: color-mix(in srgb, var(--text) 9%, transparent); font-weight: 600; font-size: .9375rem; }
-.chip:hover { background: color-mix(in srgb, var(--text) 16%, transparent); }
+@media (hover: hover) { .chip:hover { background: color-mix(in srgb, var(--text) 16%, transparent); } }
+
 .chip[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem; list-style: none; font-size: 1.0625rem; }
 .crumbs li + li::before { content: "›"; margin: 0 .15rem; color: var(--dim); }
 .crumbs button { min-height: 40px; padding: 0 .65rem; border-radius: 12px; font-weight: 600; }
-.crumbs button:hover:not([aria-current]) { background: var(--tile); }
+@media (hover: hover) { .crumbs button:hover:not([aria-current]) { background: var(--tile); } }
+
 .crumbs button[aria-current] { cursor: default; }
 .crumbs { flex: 1 1 18rem; }
 .find { flex: 0 1 16rem; min-width: 10rem; }
@@ -27,7 +29,8 @@
 .entries { list-style: none; }
 .entries.list { display: grid; gap: 2px; border-radius: var(--radius); overflow: hidden; }
 .entries.list li > button { display: grid; grid-template-columns: 44px minmax(0, 1fr) 6.5rem 11rem; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 9px 18px 9px 14px; background: var(--tile); text-align: left; }
-.entries.list li > button:hover { background: var(--tile-up); }
+@media (hover: hover) { .entries.list li > button:hover { background: var(--tile-up); } }
+
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .meta { color: var(--dim); font-size: .9375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meta.size { text-align: right; }
@@ -43,7 +46,8 @@
 /* Grid */
 .entries.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--gap); }
 .entries.grid li > button { display: grid; gap: .5rem; width: 100%; padding: 10px; border-radius: var(--radius); background: var(--tile); text-align: left; }
-.entries.grid li > button:hover { background: var(--tile-up); }
+@media (hover: hover) { .entries.grid li > button:hover { background: var(--tile-up); } }
+
 .entries.grid .ico { width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; }
 .entries.grid .ico .icon { width: 38%; height: 38%; }
 .entries.grid .meta.mod { display: none; }
@@ -64,7 +68,8 @@
 .viewer header small { color: var(--dim); }
 .viewer header .acts { display: flex; align-items: center; gap: .35rem; }
 .viewer .round { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
-.viewer .round:hover { background: var(--tile); }
+@media (hover: hover) { .viewer .round:hover { background: var(--tile); } }
+
 .viewer .round:disabled { opacity: .3; cursor: default; }
 .viewer .stage { position: relative; display: grid; place-items: center; min-height: 0; padding: 0 16px 16px; }
 /* Sized from the frame itself, so a tall picture is fitted, not cut off. */

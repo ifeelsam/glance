@@ -1,6 +1,6 @@
 // The front page: what is broken, the apps, and the server.
 (() => {
-  const { el, store, span, bytes, hours, plural, percent, bar, poll } = Home;
+  const { el, icon, store, span, bytes, hours, plural, percent, bar, poll } = Home;
   const $ = id => document.getElementById(id);
   const page = document.body.dataset, local = page.local === 'true';
   const apps = [...document.querySelectorAll('.app[data-name]')];
@@ -266,13 +266,22 @@
       held = false;
       if (event.pointerType !== 'touch') return;
       at = [event.clientX, event.clientY];
-      timer = setTimeout(() => { held = true; open(); }, 500);
+      timer = setTimeout(() => { held = true; navigator.vibrate?.(14); store.set('hint-hold', '1'); open(); }, 450);
     });
     const stop = () => clearTimeout(timer);
     app.addEventListener('pointermove', event => { if (at && Math.hypot(event.clientX - at[0], event.clientY - at[1]) > 10) stop(); });
     for (const name of ['pointerup', 'pointercancel', 'pointerleave']) app.addEventListener(name, stop);
     app.addEventListener('contextmenu', event => { if (event.pointerType === 'touch' || held) event.preventDefault(); });
     app.addEventListener('click', event => { if (held) { event.preventDefault(); held = false; } }, true);
+  }
+
+  // ---------- A touch screen has no dots to find, so say once that a tile can be held ----------
+  if (matchMedia('(hover: none)').matches && !store.get('hint-hold') && apps.length) {
+    const hint = el('p', { class: 'hint', role: 'status' }, 'Hold an app for details and restart');
+    document.body.append(hint);
+    const gone = () => { hint.remove(); store.set('hint-hold', '1'); };
+    setTimeout(gone, 7000);
+    document.addEventListener('pointerdown', gone, { once: true });
   }
 
   // ---------- Server: fills what is left of the last row ----------
@@ -308,7 +317,11 @@
     figures.dataset.n = rows.length;
   }, answered => { if (answered) figures.replaceChildren(el('span', { class: 'note' }, 'No stats, see the log')); });
   if (page.docker === 'true') poll('/api/control/summary', 30, s => {
-    fleet.replaceChildren(el('b', {}, `${s.running} running`), s.updates ? el('span', { class: 'badge' }, plural(s.updates, 'update')) : '');
+    // Numbers with icons, so a narrow tile can drop the words and keep the meaning.
+    const word = (n, one, many) => el('span', { class: 'w' }, n === 1 ? ` ${one}` : ` ${many}`);
+    fleet.replaceChildren(
+      el('b', { class: 'run', title: `${s.running} running` }, icon('play'), el('span', {}, String(s.running)), word(s.running, 'running', 'running')),
+      s.updates ? el('span', { class: 'badge', title: plural(s.updates, 'update') }, icon('update'), el('span', {}, String(s.updates)), word(s.updates, 'update', 'updates')) : '');
   }, () => { fleet.replaceChildren(el('b', {}, 'Server')); });
 
   // ---------- Setup check: shown only when there is something to fix ----------

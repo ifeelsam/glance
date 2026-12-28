@@ -154,6 +154,8 @@
     const history = el('section', {}, el('h3', {}, 'History'), el('p', { class: 'caption' }, 'Loading'));
     content.replaceChildren(...[head, opens, controls(name, card.dataset.container, opened, restart), uptime, history].filter(Boolean));
     if (!drawer.open) drawer.showModal();
+    // A finger has no use for a focus ring on the close button.
+    if (matchMedia('(hover: none)').matches) document.activeElement?.blur?.();
     try {
       const events = (await (await fetch('/widgets/activity')).json()).filter(e => e.name === name);
       history.lastChild.replaceWith(events.length ? el('ul', { class: 'events' }, ...events.slice(0, 10).map(e => eventRow(e)))
@@ -162,5 +164,32 @@
   };
 
   drawer.addEventListener('close', () => { current++; redraw = null; clearTimeout(follow); content.replaceChildren(); });
+
+  // On a phone the panel is a bottom sheet: pull it down to close it.
+  {
+    let from = null, pulled = 0;
+    const phone = () => matchMedia('(max-width: 40rem)').matches;
+    drawer.addEventListener('touchstart', event => {
+      if (!phone() || drawer.scrollTop > 0 || event.target.closest('pre, input, textarea, select')) { from = null; return; }
+      from = event.touches[0].clientY; pulled = 0;
+      drawer.style.transition = 'none';
+    }, { passive: true });
+    drawer.addEventListener('touchmove', event => {
+      if (from === null) return;
+      pulled = Math.max(0, event.touches[0].clientY - from);
+      drawer.style.transform = pulled ? `translateY(${pulled}px)` : '';
+    }, { passive: true });
+    const release = () => {
+      if (from === null) return;
+      from = null;
+      drawer.style.transition = 'transform .2s ease-out';
+      if (pulled > 110) {
+        drawer.style.transform = 'translateY(100%)';
+        setTimeout(() => { drawer.close(); drawer.style.transform = drawer.style.transition = ''; }, 190);
+      } else drawer.style.transform = '';
+    };
+    drawer.addEventListener('touchend', release);
+    drawer.addEventListener('touchcancel', release);
+  }
   drawer.addEventListener('click', event => { if (event.target === drawer) drawer.close(); });
 })();

@@ -85,7 +85,11 @@ If you would rather not run a script, or have no systemd: download
   it, so a phone that left the house does not keep the local links.
 - **Find:** press `/` or `Ctrl/⌘ K`, type a few letters ("jf" finds Jellyfin) and
   press Enter. Typing a group name finds the whole group.
-- **Details:** the dots on a tile, or hold a tile on a phone. Uptime, outages,
+- **Details:** the dots on a tile, or hold a tile on a phone (with a small buzz where the
+  phone has one; a line says so the first time). On a phone the panel is a bottom sheet:
+  pull it down to close. Hover effects only happen where there is a mouse, so a tap
+  never leaves one stuck behind. On narrow tiles the Server tile shows icons and numbers
+  for what is running and what has an update. Uptime, outages,
   both links, and the container's controls and logs. A tile that is down opens
   this panel when you tap it, since its page would not load; Ctrl/⌘-click still
   follows the link. Start, stop and restart need a paired device, which you can
