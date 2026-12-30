@@ -112,6 +112,12 @@ If you would rather not run a script, or have no systemd: download
   system or be forced. **Frosted glass** makes tiles and panels see-through and blurred
   over a picture. Text keeps at least a 7 to 1 contrast whatever you choose, and
   the choice shows on every page.
+- **Version and updates:** the foot of the page says which version you are running.
+  With `"updateCheck": true` in the config it also says when a newer release exists,
+  by asking GitHub once every twelve hours (nothing about your setup is sent). It is off
+  by default, and it never installs anything: upgrading is the same one-line install.
+- **First run:** until you add an app of your own, the page shows a short welcome with
+  the three things to do.
 - Light or dark follows your system.
 - **Motion** only happens when something does: an app that dies turns red from
   its logo, a restart runs a ring round its tile, and opening an app grows its

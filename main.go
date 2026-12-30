@@ -46,6 +46,9 @@ type Config struct {
 	Disks []string `json:"disks"`
 	// Notify is an ntfy topic, Discord webhook or similar URL for alerts.
 	Notify string `json:"notify"`
+	// UpdateCheck asks GitHub, twice a day, whether a newer release exists, and says
+	// so at the foot of the page. Off by default.
+	UpdateCheck bool `json:"updateCheck"`
 	// Files are folders the Files page may browse, read only. Absolute paths.
 	Files []string `json:"files"`
 }
@@ -274,6 +277,9 @@ func handler(configPath string, home *atomic.Pointer[[]netip.Addr], m *Monitor) 
 		list := links(cfg.Services, local, cfg.live())
 		render(w, "index.html", map[string]any{
 			"Title":    cfg.Title,
+			"Version":  version,
+			"Newer":    newerRelease(cfg.UpdateCheck),
+			"Welcome":  welcome(cfg),
 			"Mode":     mode,
 			"Local":    local,
 			"Detected": detected,

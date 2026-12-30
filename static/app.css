@@ -185,6 +185,13 @@ small { font-size: .875rem; }
 .empty { grid-column: 1 / -2; align-self: center; }
 
 /* ---------- Panels under the apps ---------- */
+.about { margin-top: 2rem; color: var(--dim); font-size: .8125rem; }
+.about a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; color: var(--text); }
+.welcome { margin: 0 0 var(--gap); gap: .75rem; max-width: 52rem; }
+.welcome h2 { font-size: 1.5rem; }
+.welcome .cmd { margin: 0; padding: .7rem 1rem; border-radius: 12px; background: var(--field); overflow-x: auto; font: .875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
+.welcome code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.welcome a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 .panel { margin-top: var(--gap); padding: 22px 24px; border-radius: var(--radius); background: var(--tile); display: grid; gap: 1.5rem 3rem; }
 .panel footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; font-size: .875rem; color: var(--dim); }
 .panel footer p { flex: 1 1 20rem; }

@@ -930,6 +930,8 @@ func controlPage(g *gate) http.HandlerFunc {
 		w.Header().Set("X-Frame-Options", "DENY")
 		render(w, "control.html", map[string]any{
 			"Title":   cfg.Title,
+			"Version": version,
+			"Newer":   newerRelease(cfg.UpdateCheck),
 			"Docker":  cfg.Docker.Read != "",
 			"Look":    look,
 			"Control": cfg.Docker.enabled(),

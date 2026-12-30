@@ -98,3 +98,5 @@
     <p><button type="button" class="btn" id="passkey-add"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Add a passkey</button></p>
   </section>
 </dialog>{{end}}
+
+{{define "about"}}<p class="about">Glance {{.Version}}{{if .Newer}} · <a href="https://github.com/ifeelsam/glance/releases/tag/{{.Newer}}" rel="noopener">{{.Newer}} is available</a>{{end}}</p>{{end}}

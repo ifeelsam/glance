@@ -113,6 +113,12 @@ How it behaves:
 
 Upgrading never touches the config, the history or the paired devices.
 
+**Which version am I running?** It is at the foot of the home page and the control
+center ("Glance v0.12.1"), and `homelab-screen -version` prints it. To be told when a newer
+release exists, add `"updateCheck": true` to the config: the server then asks GitHub once
+every twelve hours and the footer says so. It is off by default because it is the one
+thing Glance would otherwise do by itself over the internet.
+
 ## Config rules
 
 - **Typos are errors.** Unknown keys are refused, so `"pubic"` stops the page from
@@ -391,6 +397,7 @@ workers. Containers on the host network publish no ports and are never listed.
 
 | You see | Cause | Fix |
 |---|---|---|
+| Unsure which version is installed | | The footer of the home page, or `homelab-screen -version` |
 | Installer: "checksum mismatch" | Right after a release GitHub can briefly serve files from two different releases, or the download was cut short | Try again in a few minutes. The installer from v0.9.1 looks up the release once so it cannot mix them. Or name the version: `... \| sudo sh -s -- --version vX.Y.Z` |
 | Service fails with `status=217/USER` | v0.1.1 used a service setting that clashed with its group | Upgrade to v0.1.2 or newer |
 | Memory widget error, "No stats, see the log" | The Docker read proxy is not running | Start the proxies and set `docker.read` |

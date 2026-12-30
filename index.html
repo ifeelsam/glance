@@ -30,6 +30,16 @@
   </div>
 </header>
 <main>
+  {{if .Welcome}}<section class="panel welcome" aria-labelledby="welcome-title">
+    <h2 id="welcome-title">Welcome to Glance</h2>
+    <p>This page lists your apps. The one tile below is a placeholder. To add your own, edit the config on the server, then reload:</p>
+    <pre class="cmd"><code>sudo nano /etc/homelab-screen/config.json</code></pre>
+    <p>Add a line like this to <code>services</code> for each app. An empty <code>public</code> means it opens at home only:</p>
+    <pre class="cmd"><code>{ "name": "Jellyfin", "group": "Media", "local": "http://192.168.1.10:8096", "public": "" }</code></pre>
+    <p>To see and control your containers too, start the Docker proxies, then set <code>docker.read</code> and <code>docker.control</code>:</p>
+    <pre class="cmd"><code>docker compose -f /usr/local/share/homelab-screen/docker-proxy.yml up -d</code></pre>
+    <p class="note">Every option, with the things that tend to go wrong, is in <a href="https://github.com/ifeelsam/glance/blob/main/SETUP.md">SETUP.md</a>.</p>
+  </section>{{end}}
   <ul class="apps">
   {{range .Links}}
     <li class="app{{if .Live}} live {{.Live}}{{end}}{{if not .URL}} shut{{end}}" style="--brand: {{.Brand}}" data-name="{{.Name}}" data-app="{{.App}}" data-group="{{.Group}}" data-live="{{.Live}}" data-local="{{.Local}}" data-public="{{.Public}}" data-container="{{.Container}}">
@@ -44,6 +54,7 @@
   </ul>
   <section class="panel" id="setup" aria-label="Setup check" hidden></section>
 </main>
+{{template "about" .}}
 </div>
 <dialog class="drawer" id="drawer" aria-label="App details" data-control="{{.Control}}" data-docker="{{.Docker}}"><div class="content"></div></dialog>
 {{template "sheets"}}
