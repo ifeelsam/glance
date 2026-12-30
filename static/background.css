@@ -61,10 +61,11 @@
 .bgsheet input[type=checkbox]:checked::after { translate: 20px 0; }
 .bgsheet input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 
-/* Glass: --tile and its friends become see-through (see theme.js), and every surface
-   that uses them frosts what is behind it. */
+/* Glass: --tile and its friends become see-through (see theme.js). The outer surfaces
+   frost what is behind them. Anything inside one of those is left alone: a blur inside
+   a blur only blurs its parent, which draws a square patch behind small controls. */
 body.glass { --frost: blur(18px) saturate(1.4); }
-body.glass :is(.app, .panel, .pane, .lead, .stage, .stack, .vital, .piece, .how, .box, .all, .note-box, .pairing, .rows li, .entries li > button, .people li, .btn, .ask, .find input, .tools .round, .net, .seg, .chip, .swatch-p, .updates, .recent summary, .filters) {
+body.glass :is(.app, .panel, .pane, .lead, .stage, .stack, .vital, .how, .note-box, .pairing, .rows li, .entries li > button, .people li, .btn, .ask, .find input, .sort select, .tools .round, .net, .seg, .chip, .recent summary, .filters):not(:is(.app, .panel, .pane, .lead, .stage, .stack, .vital, .how, .note-box, .pairing, .people li, .rows li, .filters, .net, .seg, dialog, .card) *) {
   -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
 }
-body.glass :is(.app:not(.live), .panel, .pane, .lead, .stack, .piece, .note-box, .pairing) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px rgb(255 255 255 / .07), 0 10px 30px -14px rgb(0 0 0 / .35); }
+body.glass :is(.app:not(.live), .panel, .pane, .lead, .stack, .note-box, .pairing) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px rgb(255 255 255 / .07), 0 10px 30px -14px rgb(0 0 0 / .35); }
