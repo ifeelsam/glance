@@ -23,6 +23,7 @@
   {{if .Docker}}<button type="button" class="btn device" id="device" hidden></button>{{end}}
 </header>
 
+<main>
 <section class="server-now" aria-label="Server">
   <div class="pane cpu" id="c-cpu">
     <header><span class="what">CPU</span><b id="v-cpu">–</b><small id="v-cpu-note"></small></header>
@@ -64,6 +65,7 @@
 <div class="stacks" id="stacks"><p class="note loading">Asking Docker.</p></div>
 {{end}}
 <p class="hide-stats"><button type="button" class="textual" id="stats-off"></button></p>
+</main>
 </div>
 
 {{template "sheets"}}

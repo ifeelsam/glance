@@ -7,7 +7,7 @@
 
 ![The control center. Demo data.](docs/control-center.jpg)
 
-![The listening room. Demo data.](docs/listening-room.jpg)
+![The listening room over a photo background, with frosted glass tiles and colours that follow the picture.](docs/listening-room.jpg)
 
 ![The request desk. Demo data.](docs/requests.jpg)
 

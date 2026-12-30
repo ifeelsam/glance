@@ -97,7 +97,7 @@
   .now { width: 100%; }
   .pane { padding: 18px 16px; }
   .wall { grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr)); gap: 1rem .75rem; }
-  .poster .pill { left: 5px; top: 5px; padding: .1rem .5rem; font-size: .6875rem; }
+  .poster .pill { left: 5px; top: 5px; padding: .1rem .5rem; font-size: .75rem; }
   .poster .name { font-size: .8125rem; }
   .poster .meta { font-size: .75rem; }
   .reel .poster { width: 6.75rem; }
