@@ -186,7 +186,7 @@ func TestFilesChange(t *testing.T) {
 	fileRoutes(mux, g)
 	cookie := pairForTest(g.keys, "Laptop")
 	do := func(method, target, body, with string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "http://192.168.1.38:7070"+target, strings.NewReader(body))
+		r := httptest.NewRequest(method, "http://192.168.1.5:7070"+target, strings.NewReader(body))
 		r.RemoteAddr = "192.168.1.20:5000"
 		if with != "" {
 			r.AddCookie(&http.Cookie{Name: "glance-device", Value: with})
