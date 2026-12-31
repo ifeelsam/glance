@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -51,6 +52,9 @@ type Config struct {
 	UpdateCheck bool `json:"updateCheck"`
 	// Files are folders the Files page may browse, read only. Absolute paths.
 	Files []string `json:"files"`
+	// FilesWritable are the folders, each also listed in files, where paired devices
+	// may upload, rename and delete. Everything else stays read only.
+	FilesWritable []string `json:"filesWritable"`
 }
 
 // Link is one tile on the page.
@@ -81,6 +85,11 @@ func loadConfig(path string) (Config, error) {
 	for _, f := range c.Files {
 		if !filepath.IsAbs(f) {
 			return c, fmt.Errorf("%s: files must be absolute paths, such as \"/srv/media\" (got %q)", path, f)
+		}
+	}
+	for _, f := range c.FilesWritable {
+		if !slices.Contains(c.Files, f) {
+			return c, fmt.Errorf("%s: filesWritable folder %q must also be listed in files", path, f)
 		}
 	}
 	if a := c.Docker.Away; a != "" && a != "off" && a != "passkey" {

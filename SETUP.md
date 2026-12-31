@@ -291,8 +291,9 @@ Add folders to the config, restart, and a **Files** tile appears:
 "files": ["/srv/media", "/srv/backups"]
 ```
 
-Paths must be absolute. It is read only: browse, preview and download. A paired
-device is needed ([pairing](#controlling-containers-pairing)).
+Paths must be absolute. It is read only by default: browse, preview and download. A
+paired device is needed ([pairing](#controlling-containers-pairing)). To change
+files too, see [Changing files](#changing-files).
 
 **Glance can only read what its user can read.** It runs as `homelab-screen`, a
 system user with no login. If a folder shows "Glance is not allowed to read this",
@@ -339,6 +340,39 @@ What it will and will not do:
 - **HTML files are shown as text** and never run.
 - **Away from home** it follows the same rules as container actions: set
   `docker.away` to `"passkey"` and confirm with a passkey, or it is refused.
+
+### Changing files
+
+Off until you ask for it, one folder at a time. List the folder under `files` as
+well, then again under `filesWritable`:
+
+```json
+"files": ["/srv/media", "/srv/inbox"],
+"filesWritable": ["/srv/inbox"]
+```
+
+In that folder you get **Upload** (or drop files on the page), **New folder**, rename,
+and delete. Everything else stays read only. It asks for the same standing as restarting
+a container: a paired device, and the passkey check if you set one up.
+
+- **Delete is a trash can.** The item moves to `.glance-trash` at the top of the folder.
+  Open **Trash** to delete it for good. To get something back, move it yourself with
+  `mv` over SSH. There is no restore button.
+- **Nothing is overwritten.** Uploading a name that exists, or renaming onto one, is refused.
+- **Two more things must allow it**, or you will see "Glance is not allowed to change this":
+  1. The `homelab-screen` user needs write access, for example
+     `sudo setfacl -R -m u:homelab-screen:rwX /srv/inbox` and, for files added later,
+     `sudo setfacl -R -d -m u:homelab-screen:rwX /srv/inbox`.
+  2. The service runs with `ProtectSystem=strict`, so the disk is read only to it. Allow the
+     folder: `sudo systemctl edit homelab-screen`, add the lines below, then
+     `sudo systemctl restart homelab-screen`.
+
+     ```ini
+     [Service]
+     ReadWritePaths=/srv/inbox
+     ```
+- **Big uploads** go through your tunnel. Cloudflare's free plan stops a single request at
+  100 MB, so use the local address at home for large files.
 
 ## Temperatures
 
@@ -412,6 +446,7 @@ workers. Containers on the host network publish no ports and are never listed.
 | A tile shows plain numbers or nothing | Key missing, wrong `url`, or the app is down | Check `url` as the server sees it; read `journalctl` for the widget error |
 | Jellyseerr desk empty | Wrong key or URL | The log names the failing call (`seerr ...`) |
 | No temperatures | No readable sensors | [Temperatures](#temperatures) |
+| Files: "Glance is not allowed to change this" | Write access is missing | [Changing files](#changing-files): ACL and `ReadWritePaths` |
 | Files: "Glance is not allowed to read this" | The `homelab-screen` user lacks read access | [Files](#files): group or ACL, and `ProtectHome` for `/home` |
 | Files: a folder is empty but should not be | Wrong permissions on a parent folder, or it is a symlink out | `sudo -u homelab-screen ls` the folder |
 | Files tile missing | `files` is empty in the config | Add folders, restart |

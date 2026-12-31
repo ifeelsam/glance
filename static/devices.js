@@ -27,10 +27,11 @@
   }
 
   async function request(method, path, body) {
+    const raw = body instanceof Blob; // a file goes up as it is
     return fetch(path, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || raw ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined || raw ? body : JSON.stringify(body),
     }).catch(() => null);
   }
 

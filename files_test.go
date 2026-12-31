@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +163,116 @@ func TestFiles(t *testing.T) {
 	os.WriteFile(config, []byte(`{"title":"t","files":["media"]}`), 0o600)
 	if _, err := loadConfig(config); err == nil || !strings.Contains(err.Error(), "absolute") {
 		t.Error("a relative folder must be refused:", err)
+	}
+}
+
+func TestFilesChange(t *testing.T) {
+	base := t.TempDir()
+	open, shut := filepath.Join(base, "inbox"), filepath.Join(base, "media")
+	for _, d := range []string{open, shut} {
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "keep.txt"), []byte("keep"), 0o644)
+	}
+	os.Symlink(shut, filepath.Join(open, "escape"))
+	config := filepath.Join(t.TempDir(), "config.json")
+	conf := func(s string) {
+		if err := os.WriteFile(config, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf(`{"title":"t","files":["` + open + `","` + shut + `"],"filesWritable":["` + open + `"]}`)
+	g := testGate(t, config)
+	mux := http.NewServeMux()
+	fileRoutes(mux, g)
+	cookie := pairForTest(g.keys, "Laptop")
+	do := func(method, target, body, with string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://192.168.1.38:7070"+target, strings.NewReader(body))
+		r.RemoteAddr = "192.168.1.20:5000"
+		if with != "" {
+			r.AddCookie(&http.Cookie{Name: "glance-device", Value: with})
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	has := func(p string) bool { _, err := os.Lstat(filepath.Join(open, p)); return err == nil }
+	want := func(w *httptest.ResponseRecorder, code int, what string) {
+		t.Helper()
+		if w.Code != code {
+			t.Errorf("%s: %d %s", what, w.Code, w.Body)
+		}
+	}
+
+	// Who may change, and where.
+	want(do("PUT", "/api/files/upload?root=0&name=a.txt", "x", ""), 401, "unpaired")
+	if has("a.txt") {
+		t.Fatal("unpaired upload wrote a file")
+	}
+	want(do("PUT", "/api/files/upload?root=1&name=a.txt", "x", cookie), 403, "read-only folder")
+	want(do("DELETE", "/api/files?root=1&path=keep.txt", "", cookie), 403, "read-only delete")
+	if _, err := os.Stat(filepath.Join(shut, "keep.txt")); err != nil {
+		t.Fatal("read-only folder was changed")
+	}
+	if !strings.Contains(do("GET", "/api/files?root=0", "", cookie).Body.String(), `"writable":true`) {
+		t.Error("the listing should say which folders are writable")
+	}
+
+	// Upload, no overwrite, no odd names.
+	want(do("PUT", "/api/files/upload?root=0&name=a.txt", "hello", cookie), 204, "upload")
+	if b, _ := os.ReadFile(filepath.Join(open, "a.txt")); string(b) != "hello" {
+		t.Errorf("uploaded %q", b)
+	}
+	want(do("PUT", "/api/files/upload?root=0&name=a.txt", "again", cookie), 409, "overwrite")
+	for _, name := range []string{"", ".", "..", "x/y", `x\y`, ".glance-trash"} {
+		want(do("PUT", "/api/files/upload?root=0&name="+url.QueryEscape(name), "x", cookie), 400, "name "+name)
+	}
+	want(do("PUT", "/api/files/upload?root=0&path=escape&name=evil.txt", "x", cookie), 404, "through a link out")
+	if _, err := os.Stat(filepath.Join(shut, "evil.txt")); err == nil {
+		t.Fatal("upload escaped the folder")
+	}
+	want(do("PUT", "/api/files/upload?root=0&path=..&name=evil.txt", "x", cookie), 400, "up a level")
+
+	// Folders and renames.
+	want(do("POST", "/api/files/mkdir?root=0&name=sub", "", cookie), 204, "mkdir")
+	want(do("POST", "/api/files/mkdir?root=0&name=sub", "", cookie), 409, "mkdir twice")
+	want(do("PUT", "/api/files/upload?root=0&path=sub&name=b.txt", "b", cookie), 204, "upload into folder")
+	want(do("POST", "/api/files/rename?root=0&path=a.txt&to=c.txt", "", cookie), 204, "rename")
+	if has("a.txt") || !has("c.txt") {
+		t.Error("rename did not rename")
+	}
+	want(do("POST", "/api/files/rename?root=0&path=c.txt&to=keep.txt", "", cookie), 409, "rename onto another")
+	want(do("POST", "/api/files/rename?root=0&path=c.txt&to=../out.txt", "", cookie), 400, "rename out of the folder")
+	want(do("POST", "/api/files/rename?root=0&to=top", "", cookie), 400, "rename the folder itself")
+
+	// Delete goes to the trash; from the trash it is final; the folder itself is safe.
+	want(do("DELETE", "/api/files?root=0&path=sub", "", cookie), 204, "delete")
+	if has("sub") {
+		t.Fatal("sub is still there")
+	}
+	trash, _ := os.ReadDir(filepath.Join(open, trashDir))
+	if len(trash) != 1 || !strings.HasSuffix(trash[0].Name(), "-sub") {
+		t.Fatalf("trash: %v", trash)
+	}
+	if _, err := os.Stat(filepath.Join(open, trashDir, trash[0].Name(), "b.txt")); err != nil {
+		t.Error("deleting a folder keeps what is in it, in the trash")
+	}
+	want(do("PUT", "/api/files/upload?root=0&path="+trashDir+"&name=x", "x", cookie), 400, "upload into the trash")
+	want(do("POST", "/api/files/rename?root=0&path="+trashDir+"/"+trash[0].Name()+"&to=back", "", cookie), 400, "rename in the trash")
+	want(do("DELETE", "/api/files?root=0&path="+trashDir+"/"+trash[0].Name(), "", cookie), 204, "empty the trash")
+	if left, _ := os.ReadDir(filepath.Join(open, trashDir)); len(left) != 0 {
+		t.Error("the trash should be empty:", left)
+	}
+	want(do("DELETE", "/api/files?root=0", "", cookie), 400, "delete the folder itself")
+	want(do("DELETE", "/api/files?root=0&path="+trashDir, "", cookie), 400, "delete the trash itself")
+	want(do("DELETE", "/api/files?root=0&path=escape", "", cookie), 204, "delete a link")
+	if _, err := os.Stat(filepath.Join(shut, "keep.txt")); err != nil {
+		t.Error("deleting a link must not touch what it points to")
+	}
+	want(do("DELETE", "/api/files?root=0&path=nothing", "", cookie), 404, "delete missing")
+
+	// A writable folder must be a listed one.
+	conf(`{"title":"t","files":["` + open + `"],"filesWritable":["` + shut + `"]}`)
+	if _, err := loadConfig(config); err == nil || !strings.Contains(err.Error(), "filesWritable") {
+		t.Error("filesWritable must be in files:", err)
 	}
 }

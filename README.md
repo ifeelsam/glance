@@ -182,7 +182,7 @@ container names and ports. Keys never reach the browser.
 
 ## Files
 
-List folders in the config and a **Files** tile opens a read-only browser for them:
+List folders in the config and a **Files** tile opens a browser for them. It is read only unless you say otherwise:
 
     "files": ["/srv/media", "/srv/backups"]
 
@@ -191,7 +191,13 @@ a file to preview it: pictures, video and audio (with seeking), PDFs and text.
 Anything else downloads. Arrow keys move between files, and Back goes up a folder.
 Each folder is named by its last part, such as "media".
 
-- **Read only.** There is no upload, rename or delete.
+- **Read only by default.** To allow changes in a folder, also list it under
+  `"filesWritable"`. There you can upload (the button, or drop files on the page),
+  make folders, rename, and delete. Delete moves things to a `.glance-trash` folder
+  at the top of that folder, and deleting from the trash is final. Changes need
+  a device that may restart containers (a passkey check, if you set one up).
+  Nothing is overwritten. The service also needs write access: see
+  [SETUP.md](SETUP.md#changing-files).
 - **Only those folders.** A path with `..`, or a symlink that leads out of a folder,
   is refused, even if it changes while a request is running. Dot files are hidden
   until you tick "Hidden files".

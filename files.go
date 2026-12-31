@@ -21,8 +21,9 @@ import (
 )
 
 type fileRoot struct {
-	Name string `json:"name"`
-	Path string `json:"-"`
+	Name     string `json:"name"`
+	Path     string `json:"-"`
+	Writable bool   `json:"writable,omitempty"`
 }
 
 // fileRoots names each folder by its last element, and numbers repeats.
@@ -38,7 +39,7 @@ func fileRoots(cfg Config) []fileRoot {
 		if n := seen[name]; n > 1 {
 			name = fmt.Sprintf("%s %d", name, n)
 		}
-		out = append(out, fileRoot{name, p})
+		out = append(out, fileRoot{name, p, slices.Contains(cfg.FilesWritable, p)})
 	}
 	return out
 }
@@ -284,6 +285,10 @@ func filesText(w http.ResponseWriter, r *http.Request, cfg Config) {
 // files lets a paired device through, as for logs: file names and contents can be
 // private. Away from home the usual away rules apply.
 func (g *gate) files(next func(http.ResponseWriter, *http.Request, Config)) http.HandlerFunc {
+	return g.filesAt(canAct, next)
+}
+
+func (g *gate) filesAt(need level, next func(http.ResponseWriter, *http.Request, Config)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := loadConfig(g.config)
 		if err != nil {
@@ -295,7 +300,7 @@ func (g *gate) files(next func(http.ResponseWriter, *http.Request, Config)) http
 			http.NotFound(w, r)
 			return
 		}
-		v := g.keys.judge(r, cfg, g.homeList(), canAct)
+		v := g.keys.judge(r, cfg, g.homeList(), need)
 		w.Header().Set("Cache-Control", "no-store")
 		if !v.ok() {
 			if v.need == "pair" {
@@ -312,4 +317,9 @@ func fileRoutes(mux *http.ServeMux, g *gate) {
 	mux.Handle("GET /api/files", g.files(filesList))
 	mux.Handle("GET /api/files/raw", g.files(filesRaw))
 	mux.Handle("GET /api/files/text", g.files(filesText))
+	// Changes need the same standing as restarting a container.
+	mux.Handle("PUT /api/files/upload", g.filesAt(canRisk, filesUpload))
+	mux.Handle("POST /api/files/mkdir", g.filesAt(canRisk, filesMkdir))
+	mux.Handle("POST /api/files/rename", g.filesAt(canRisk, filesRename))
+	mux.Handle("DELETE /api/files", g.filesAt(canRisk, filesDelete))
 }
