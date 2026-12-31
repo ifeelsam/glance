@@ -399,11 +399,21 @@ When the Docker read proxy is set up, a panel under the tiles points out:
   shows as down when it is running. Fix the port in the config. These notes cannot
   be hidden, because they point at a real mistake.
 - **"X isn't on this page"**: a container has a port open to the network but no
-  tile. Press **Copy config** to get a `services` entry to paste, or:
+  tile. Press **Add to page** to put it on the page now, or **Copy config** to get a
+  `services` entry for the config file, or:
 - **Don't show again** for containers that are helpers, not apps. The server
   remembers it in `state.json`, so it holds on every device. **Show N hidden** lists
   them with **Show again** to undo it. Hidden containers still appear in the control
   center. Only someone at home can press it.
+
+**Add to page** needs a paired device, because everyone sees the new tile. Glance works
+out the address itself: the same host as your other apps, at the port the container
+has open. The tile is named after the container ("open-webui" becomes "Open Webui")
+and sits in the group "Other". It is kept in `state.json`, not the config file, so
+the config is never rewritten. To rename it, give it a different group or an icon, put
+a proper entry in `services` instead: the config's entry wins, and the added one is
+ignored. To take one off, open its tile and press **Remove from page**. Tiles that
+come from the config file have no such button.
 
 Typical helpers: Nextcloud AIO's `nextcloud-aio-*` containers (apache, database,
 redis and so on, which AIO manages itself), `flaresolverr`, and other background

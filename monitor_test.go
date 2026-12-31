@@ -252,3 +252,84 @@ func TestPlainLogs(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestAddToPage(t *testing.T) {
+	t.Cleanup(func() { extra.Store(nil) })
+	docker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"Names":["/jellyfin"],"Ports":[{"IP":"0.0.0.0","PublicPort":8096,"Type":"tcp"}]},
+			{"Names":["/open-webui"],"Ports":[{"IP":"0.0.0.0","PublicPort":3000,"Type":"tcp"}]},
+			{"Names":["/quiet"],"Ports":[]}]`))
+	}))
+	defer docker.Close()
+	state := filepath.Join(t.TempDir(), "state.json")
+	m := newMonitor(state)
+	config := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(config, []byte(`{"title":"t","docker":{"read":"`+docker.URL+`"},"services":[{"name":"Jellyfin","group":"Media","local":"http://192.168.1.10:8096","container":"jellyfin"}]}`), 0o600)
+	g := testGate(t, config)
+	mux := http.NewServeMux()
+	containerRoutes(mux, g, func() {}, m)
+	cookie := pairForTest(g.keys, "Laptop")
+	post := func(path, body, with string) int {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr, r.Host = "192.168.1.20:5555", "192.168.1.5:7070"
+		if with != "" {
+			r.AddCookie(&http.Cookie{Name: "glance-device", Value: with})
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	services := func() []Service { c, _ := loadConfig(config); return c.Services }
+
+	if code := post("/api/setup/add", "container=open-webui", ""); code != http.StatusUnauthorized || len(services()) != 1 {
+		t.Fatalf("an unpaired device must not add: %d", code)
+	}
+	// The address comes from Docker, never from the request.
+	if code := post("/api/setup/add", "container=open-webui&local=http://evil.example&name=x", cookie); code != http.StatusNoContent {
+		t.Fatalf("add: %d", code)
+	}
+	got := services()
+	if len(got) != 2 || got[1].Name != "Open Webui" || got[1].Local != "http://192.168.1.10:3000" || got[1].Container != "open-webui" || !got[1].Added || got[0].Added {
+		t.Fatalf("%+v", got)
+	}
+	for _, c := range []string{"open-webui", "jellyfin", "quiet", "nothing", ""} {
+		if code := post("/api/setup/add", "container="+c, cookie); code != http.StatusNotFound {
+			t.Errorf("%q should not be added: %d", c, code)
+		}
+	}
+	if len(services()) != 2 {
+		t.Error("nothing else should have been added")
+	}
+	if found, _ := setupCheck(mustLoad(t, config), m)(context.Background()); len(found.(Setup).Found) != 0 {
+		t.Errorf("the note should be gone once added: %+v", found)
+	}
+
+	// It survives a restart, and can be taken back without touching the config file.
+	extra.Store(nil)
+	newMonitor(state)
+	if len(services()) != 2 {
+		t.Fatal("an added service must survive a restart")
+	}
+	if code := post("/api/setup/remove", "container=open-webui", ""); code != http.StatusUnauthorized {
+		t.Errorf("an unpaired device must not remove: %d", code)
+	}
+	if code := post("/api/setup/remove", "container=jellyfin", cookie); code != http.StatusNoContent || len(services()) != 2 {
+		t.Errorf("a service from the config file cannot be removed here: %d", code)
+	}
+	if code := post("/api/setup/remove", "container=open-webui", cookie); code != http.StatusNoContent || len(services()) != 1 {
+		t.Errorf("remove: %d %+v", code, services())
+	}
+	if b, _ := os.ReadFile(config); !strings.Contains(string(b), "Jellyfin") || strings.Contains(string(b), "open-webui") {
+		t.Error("the config file must never be rewritten")
+	}
+}
+
+func mustLoad(t *testing.T, path string) Config {
+	t.Helper()
+	c, err := loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}

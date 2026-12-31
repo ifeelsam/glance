@@ -107,16 +107,9 @@ func setupCheck(cfg Config, m *Monitor) func(context.Context) (any, error) {
 			return nil, err
 		}
 		out := compare(cfg.Services, list)
-		host := "SERVER-IP"
-		for _, s := range cfg.Services {
-			if u, err := url.Parse(s.Local); err == nil && u.Hostname() != "" {
-				host = u.Hostname()
-				break
-			}
-		}
 		for i, f := range out.Found {
 			out.Found[i].Ignored = m.ignoring(f.Container)
-			b, err := json.Marshal(Service{Name: f.Container, Group: "Other", Local: "http://" + host + ":" + strconv.Itoa(f.Port), Container: f.Container})
+			b, err := json.Marshal(suggestion(cfg, f))
 			if err != nil {
 				return nil, err
 			}
@@ -124,4 +117,17 @@ func setupCheck(cfg Config, m *Monitor) func(context.Context) (any, error) {
 		}
 		return out, nil
 	}
+}
+
+// suggestion is the service that would put a found container on the page: on the
+// same host as the others, at the port it has open.
+func suggestion(cfg Config, f Found) Service {
+	host := "SERVER-IP"
+	for _, s := range cfg.Services {
+		if u, err := url.Parse(s.Local); err == nil && u.Hostname() != "" {
+			host = u.Hostname()
+			break
+		}
+	}
+	return Service{Name: f.Container, Group: "Other", Local: "http://" + host + ":" + strconv.Itoa(f.Port), Container: f.Container}
 }

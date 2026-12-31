@@ -217,6 +217,52 @@ func ignoreHandler(m *Monitor) func(http.ResponseWriter, *http.Request, Config) 
 	}
 }
 
+// addHandler is "Add to page" on a setup note. The server works out the address
+// itself from what Docker says, so nothing a browser sends can point it elsewhere.
+func addHandler(m *Monitor) func(http.ResponseWriter, *http.Request, Config) {
+	return func(w http.ResponseWriter, r *http.Request, cfg Config) {
+		name := r.FormValue("container")
+		out, err := setupCheck(cfg, m)(r.Context())
+		if err != nil {
+			problem(w, http.StatusBadGateway, "Docker did not answer.")
+			return
+		}
+		for _, f := range out.(Setup).Found {
+			if f.Container != name {
+				continue
+			}
+			s := suggestion(cfg, f)
+			s.Name = pretty(name)
+			if err := m.addService(s); err != nil {
+				problem(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		problem(w, http.StatusNotFound, "That container is already on the page, or is not running with a port open.")
+	}
+}
+
+// pretty turns "open-webui" into "Open Webui".
+func pretty(container string) string {
+	words := strings.FieldsFunc(container, func(r rune) bool { return r == '-' || r == '_' })
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+func removeHandler(m *Monitor) func(http.ResponseWriter, *http.Request, Config) {
+	return func(w http.ResponseWriter, r *http.Request, _ Config) {
+		if err := m.removeService(r.FormValue("container")); err != nil {
+			problem(w, http.StatusInternalServerError, "Could not save that.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // containerRoutes registers the control center. Cross-origin POSTs are refused,
 // so another site cannot use the device's cookie. started is called after a
 // container was started or restarted.
@@ -231,6 +277,9 @@ func containerRoutes(mux *http.ServeMux, g *gate, started func(), m *Monitor) {
 	mux.Handle("GET /api/control/summary", g.with(canLook, false, controlSummary))
 	// Hiding a note changes nothing but what the page says, so anyone at home may.
 	mux.Handle("POST /api/setup/ignore", same.Handler(g.with(canLook, false, ignoreHandler(m))))
+	// Adding or removing a tile changes the page for everyone, so it needs a paired device.
+	mux.Handle("POST /api/setup/add", same.Handler(g.with(canAct, false, addHandler(m))))
+	mux.Handle("POST /api/setup/remove", same.Handler(g.with(canAct, false, removeHandler(m))))
 	mux.Handle("POST /api/control/check", same.Handler(g.with(canAct, false, controlCheck)))
 	mux.Handle("POST /api/containers/{name}/update", same.Handler(g.with(canRisk, true, controlUpdate)))
 	mux.Handle("POST /containers/{name}/{action}", actions)

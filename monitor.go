@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -114,7 +116,14 @@ type memory struct {
 	Alerts   map[string]bool    `json:"alerts"`
 	// Ignored holds containers whose "isn't on this page" note was dismissed.
 	Ignored map[string]bool `json:"ignored,omitempty"`
+	// Added are services put on the page with "Add to page". loadConfig appends them
+	// to the ones in the config file.
+	Added []Service `json:"added,omitempty"`
 }
+
+// extra is a copy of memory.Added for loadConfig, which has no Monitor to ask.
+// ponytail: a package variable, since the config is loaded in a dozen places.
+var extra atomic.Pointer[[]Service]
 
 // Monitor checks services in the background, remembers what happened and says
 // when something changes.
@@ -147,7 +156,39 @@ func newMonitor(path string) *Monitor {
 	if m.state.Alerts == nil {
 		m.state.Alerts = map[string]bool{}
 	}
+	m.publish()
 	return m
+}
+
+func (m *Monitor) publish() {
+	a := slices.Clone(m.state.Added)
+	extra.Store(&a)
+}
+
+// addService puts a service on the page. Adding one that is there is not an error.
+func (m *Monitor) addService(s Service) error {
+	m.mu.Lock()
+	if slices.ContainsFunc(m.state.Added, func(x Service) bool { return x.Container == s.Container }) {
+		m.mu.Unlock()
+		return nil
+	}
+	if len(m.state.Added) >= 100 {
+		m.mu.Unlock()
+		return errors.New("too many added services")
+	}
+	m.state.Added = append(m.state.Added, s)
+	m.publish()
+	m.mu.Unlock()
+	return m.save()
+}
+
+// removeService takes back one that was added. The config file is never touched.
+func (m *Monitor) removeService(container string) error {
+	m.mu.Lock()
+	m.state.Added = slices.DeleteFunc(m.state.Added, func(x Service) bool { return x.Container == container })
+	m.publish()
+	m.mu.Unlock()
+	return m.save()
 }
 
 // observe records one round of checks and returns messages worth sending. A

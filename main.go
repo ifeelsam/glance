@@ -30,6 +30,8 @@ type Service struct {
 	Container string `json:"container"`
 	// Icon is a bundled logo name or an image URL; the service name is the default.
 	Icon string `json:"icon"`
+	// Added marks a service put on the page with "Add to page", not in the config.
+	Added bool `json:"-"`
 }
 
 type Config struct {
@@ -62,7 +64,8 @@ type Link struct {
 	Name, URL, Group         string
 	Local, Public, Container string
 	// Live is the widget this tile shows, "" for a plain launcher tile.
-	Live string
+	Live  string
+	Added bool
 	look
 }
 
@@ -92,6 +95,14 @@ func loadConfig(path string) (Config, error) {
 			return c, fmt.Errorf("%s: filesWritable folder %q must also be listed in files", path, f)
 		}
 	}
+	if a := extra.Load(); a != nil { // see Monitor.addService
+		for _, s := range *a {
+			if !slices.ContainsFunc(c.Services, func(x Service) bool { return x.Container == s.Container || x.Name == s.Name }) {
+				s.Added = true
+				c.Services = append(c.Services, s)
+			}
+		}
+	}
 	if a := c.Docker.Away; a != "" && a != "off" && a != "passkey" {
 		return c, fmt.Errorf("%s: docker.away must be \"off\" or \"passkey\"", path)
 	}
@@ -111,7 +122,7 @@ func links(services []Service, local bool, live map[string]bool) []Link {
 		if local && s.Local != "" {
 			url = s.Local
 		}
-		l := Link{Name: s.Name, URL: url, Group: s.Group, Local: s.Local, Public: s.Public, Container: s.Container, look: lookFor(s)}
+		l := Link{Name: s.Name, URL: url, Group: s.Group, Local: s.Local, Public: s.Public, Container: s.Container, Added: s.Added, look: lookFor(s)}
 		kind := cmp.Or(sameAPI[l.App], l.App)
 		if live[kind] {
 			l.Live = kind

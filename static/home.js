@@ -343,6 +343,20 @@
     button.disabled = false;
     button.textContent = 'Could not save';
   }
+  // "Add to page" asks the server to put the container on the page. It works out the
+  // address itself, and needs a paired device because everyone sees the new tile.
+  async function add(found, button) {
+    button.disabled = true;
+    const res = await Devices.call('POST', `/api/setup/add?container=${encodeURIComponent(found.container)}`);
+    if (res?.ok) { location.reload(); return; }
+    button.disabled = false;
+    if (res) Devices.toast(await Devices.reason(res, 'Could not add that.'), 'bad');
+  }
+  const addButton = f => {
+    const b = el('button', { type: 'button', class: 'btn solid' }, 'Add to page');
+    b.addEventListener('click', () => add(f, b));
+    return b;
+  };
   function drawSetup() {
     const box = $('setup');
     const shown = setup.found.filter(f => !f.ignored || showHidden), away = setup.found.filter(f => f.ignored).length;
@@ -355,10 +369,10 @@
         const button = el('button', { type: 'button', class: 'textual quiet' }, f.ignored ? 'Show again' : 'Don’t show again');
         button.addEventListener('click', () => ignore(f, !f.ignored, button));
         return el('li', { class: f.ignored ? 'muted' : '' },
-          el('span', {}, el('b', {}, `${f.container} isn’t on this page`), el('small', {}, f.ignored ? 'You chose not to be told about this one.' : `It’s running with port ${f.port} open. Add it to "services" in the config, or choose Don’t show again for helpers that are not apps.`)),
-          el('span', { class: 'acts' }, button, f.ignored ? null : copy(f.snippet)));
+          el('span', {}, el('b', {}, `${f.container} isn’t on this page`), el('small', {}, f.ignored ? 'You chose not to be told about this one.' : `It’s running with port ${f.port} open. Add it to the page, or choose Don’t show again for helpers that are not apps.`)),
+          el('span', { class: 'acts' }, button, f.ignored ? null : copy(f.snippet), f.ignored ? null : addButton(f)));
       })),
-      away && !showHidden ? el('button', { type: 'button', class: 'textual quiet more-hidden' }, `Show ${away} hidden`) : null);
+      ...(away && !showHidden ? [el('button', { type: 'button', class: 'textual quiet more-hidden' }, `Show ${away} hidden`)] : []));
     box.querySelector(':scope > .more-hidden')?.addEventListener('click', () => { showHidden = true; drawSetup(); });
   }
   if (local && page.memory === 'true') poll('/widgets/setup', 300, data => { setup = data; drawSetup(); });

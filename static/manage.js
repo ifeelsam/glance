@@ -147,6 +147,16 @@
     const head = el('header', {}, logo, el('div', {}, el('h2', {}, name), state, dead && el('p', {}, 'It is down, so its page would not load. Start it below, or open a link anyway.'), link && el('p', {}, link)), close);
     const opens = el('div', { class: 'actions' }, ...['local', 'public'].map(kind => web(card.dataset[kind])
       ? el('a', { class: 'btn', href: card.dataset[kind] }, `Open ${kind} link`) : null));
+    // A tile that was added from a setup note can be taken off again. Ones from the config file stay.
+    const added = card.dataset.added === 'true' ? el('button', { type: 'button', class: 'btn' }, 'Remove from page') : null;
+    added?.addEventListener('click', async () => {
+      added.disabled = true;
+      const res = await Devices.call('POST', `/api/setup/remove?container=${encodeURIComponent(card.dataset.container)}`);
+      if (res?.ok) { location.reload(); return; }
+      added.disabled = false;
+      if (res) Devices.toast(await Devices.reason(res, 'Could not remove that.'), 'bad');
+    });
+    if (added) opens.append(added);
     const percent = v => v < 0 ? 'unknown' : `${v >= 99.95 ? 100 : v.toFixed(1)}%`;
     const caption = el('p', { class: 'caption' }, 'The last 24 hours, half an hour a bar.');
     const uptime = status?.bars ? el('section', {}, el('h3', {}, 'Uptime'),
